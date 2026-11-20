@@ -1,3 +1,5 @@
+<!-- Changed by client QA (Nov 20): #1 operators edit inventory numbers from a dashboard (L2); #6 My reservations shows the active org only (L7); #7 auth + orgs ship first, English only. -->
+
 # Lull: Catalog, search, availability, reservation creation
 
 **You own:** `backend/app/catalog/`, `backend/app/reservations/`,
@@ -13,6 +15,15 @@ Appendix B.1 (state model)
   (half-open), both tested
 - `require_provider_role()` for operator routes, `require_org_role(*CAN_BORROW)` for borrowers
 - `is_half_hour_step()` and `KST` in `app/core/time.py`
+
+## Client decisions that affect you (QA, Nov 20; details in docs/decisions.md)
+
+- **Operators edit inventory numbers straight from their dashboard** (L2): no extra approval
+  step, and no authenticator app needed.
+- **One active org at a time** (Slack/Discord style): "My reservations" shows only the
+  active org's reservations.
+- Auth + orgs ship first, so build L1, L2, L4 against the dev login and the seeded Clubs Union
+  before the real login lands. **English only.**
 
 ## Your call
 
@@ -63,6 +74,10 @@ Done when:
 - [ ] No hard delete of an asset that was ever in a reservation (retire instead)
 - [ ] Optimistic concurrency: a `version` column; stale edit -> 409 with current values
 - [ ] `set_asset_status()` exported for Minh
+- [ ] Operator dashboard (client QA #1): per item type, the counts of normal / on loan /
+      under repair / lost / retired, with inline actions to add N units, retire a unit or change
+      its status. The operator "edits the number" this way; every change still goes through the
+      asset rows so availability and history stay correct (no free-typed total)
 
 ### [Must] L3 · Photos and file storage (shared)
 
@@ -138,8 +153,8 @@ Done when, all checked **at save time** against Son's `get_lending_policy()`:
 **Due:** Dec 1 · **SRS:** RES-REQUEST-09, UI-LOAN-01/02, BR-ACCESS-01
 
 Done when:
-- [ ] List per active org, newest first, 20 per page; Viewers see only number, provider, item,
-      period, quantity, status
+- [ ] List for the **active org only** (Slack-style switching), newest first, 20 per page;
+      Viewers see only number, provider, item, period, quantity, status
 - [ ] Cancel (Owner/Admin/Editor) only before pickup; releases assignments in the same transaction
 - [ ] Detail page that Minh extends with pickup/return info
 

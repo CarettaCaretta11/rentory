@@ -1,3 +1,5 @@
+<!-- Changed by client QA (Nov 20): #1 TOTP optional (team table), #4 non-blocking pickup (Minh's row), #5 terms/privacy text (Kamran's row), #6 Slack-style org scoping, #7 auth + orgs first and English only. -->
+
 # Rentory: Dev Guide
 
 How we build Rentory together: the plan, who owns what, and how we use Git so nobody steps on anyone's toes.
@@ -32,13 +34,17 @@ Each of you owns one slice of the app end to end: its FastAPI routes, its DB mod
 
 | Who | Area (SRS) | Must have by Dec 4 | Stretch |
 | --- | --- | --- | --- |
-| Dat | Auth, accounts, email and notifications (4.1–4.5, 4.14, 5.3) | KAIST-email signup with email code, login/logout with lockouts and the 5-session cap, TOTP + recovery codes, the shared re-auth helper, notification tab, profile + password change | New-device email check, password reset, withdrawal grace period, email prefs + web push |
-| Son | Organizations and permissions (4.6, 4.9) | Org switcher + provider selector, group/provider applications + Platform Admin review, invitations and member roles, provider settings (counter, calendar, lending policy: BR-RES-02, BR-RES-08), provider staff, TOTP required for operators | Ownership transfer, termination, bookmarks |
-| Lull | Catalog, search and reservations (4.7, 4.8, 4.10) | Item types, assets + status history, shared photo storage, availability (BR-RES-06), provider directory + search, reservation create with every policy check, my reservations + cancel | Categories/tags, impact warnings, change person in charge |
-| Minh | Loan lifecycle and jobs (4.10 review, 4.11–4.13) | State machine (BR-RETURN-03), approve/reject, pickup handover, return request with photos, collection + inspection, operator task list, expiry + reminder jobs, history | Extensions, loss/repair lifecycle, factual corrections, CSV export |
-| Kamran | Misc: lead, manages everything, helps everywhere | Repo, CI and branch rules; Docker scaffold and seed data; shared frontend layout and API client; reviews; merges `develop` → `main`; end-to-end testing across slices; pairing with whoever is behind; demo and presentation prep | Cut features (inquiries, announcements, Korean/English UI) |
+| Dat | Auth, accounts, email and notifications (4.1–4.5, 4.14, 5.3) | KAIST-email signup with email code, login/logout with lockouts and the 5-session cap, terms + privacy consent at signup, the shared re-auth helper, notification tab, profile + password change | Optional TOTP, new-device email check, password reset, withdrawal grace period, email prefs + web push |
+| Son | Organizations and permissions (4.6, 4.9) | Org switcher + provider selector, group/provider applications + Platform Admin review, invitations and member roles, provider settings (counter, calendar, lending policy: BR-RES-02, BR-RES-08), provider staff | Ownership transfer, termination, bookmarks, optional TOTP switch |
+| Lull | Catalog, search and reservations (4.7, 4.8, 4.10) | Item types, assets + status history, operator inventory dashboard, shared photo storage, availability (BR-RES-06), provider directory + search, reservation create with every policy check, my reservations + cancel | Categories/tags, impact warnings, change person in charge |
+| Minh | Loan lifecycle and jobs (4.10 review, 4.11–4.13) | State machine (BR-RETURN-03), approve/reject, pickup handover (never blocked: partial/swap with a comment), return request with photos, collection + inspection, operator task list, expiry + reminder jobs, history | Extensions, loss/repair lifecycle, factual corrections, CSV export |
+| Kamran | Misc: lead, manages everything, helps everywhere | Repo, CI and branch rules; Docker scaffold and seed data; shared frontend layout and API client; reviews; merges `develop` → `main`; end-to-end testing across slices; pairing with whoever is behind; terms of service + privacy policy text; demo and presentation prep | Cut features (inquiries, announcements, Korean UI) |
 
-**Cut from the demo for now:** inquiries (4.15), announcements (4.16), data retention/erasure jobs (4.17) and the full Korean/English UI. The SRS says these are mandatory, so we'll ask the TA how they're graded. If there's time, Kamran picks them up first.
+**Priority (client QA, Nov 20):** authentication and organizations come first, so Dat's and Son's Sprint 1 items get reviewed and merged before anything else. The UI is **English only** for v1.0.
+
+**Cut from the demo for now:** inquiries (4.15), announcements (4.16), data retention/erasure jobs (4.17) and the Korean UI. The SRS says these are mandatory, so we'll ask the TA how they're graded. If there's time, Kamran picks them up first.
+
+**Client decisions that change the SRS** are listed in [docs/decisions.md](docs/decisions.md). Read it once; it's short.
 
 **Stuff other people are waiting on.** The shared pieces already exist as working code or stubs with their final signatures, so nobody is blocked on day one. Owners make them real by these dates:
 
@@ -46,7 +52,7 @@ Each of you owns one slice of the app end to end: its FastAPI routes, its DB mod
 - **Nov 24:** Son merges `get_lending_policy()` (returning the defaults is fine). Minh merges the state machine (pure functions + tests).
 - **Nov 25:** Lull replaces the `check_availability()` stub with the real rule.
 - **Nov 27:** Lull's shared `storage` module (photo upload/serve) lands, so Minh can do return photos.
-- **Nov 28:** Dat's `consume_reauth()` and `user_has_active_totp()` land for Son and Minh.
+- **Nov 28:** Dat's `consume_reauth()` lands for Son and Minh.
 
 Each person's full list, with "done when" checklists, is in `docs/tasks/<name>.md` and on the GitHub board.
 

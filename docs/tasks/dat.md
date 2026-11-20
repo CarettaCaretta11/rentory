@@ -1,3 +1,5 @@
+<!-- Changed by client QA (Nov 20): #1 TOTP optional, D3 moved to Stretch; #2 3 h sliding sessions; #3 email is the main channel, web push only if iOS works (D10); #5 terms/privacy consent at signup (D1); #7 auth first, English only. -->
+
 # Dat: Auth, accounts, email + notifications
 
 **You own:** `backend/app/auth/`, `backend/app/notifications/`, `frontend/src/features/auth/`,
@@ -7,11 +9,21 @@
 ## Already in the repo (build on it, don't rebuild)
 
 - `User`, `UserSession` models; argon2 `hash_password` / `verify_password`
-- Cookie sessions with 30 min idle / 12 h absolute expiry (`resolve_session`); polling requests
-  with `X-Rentory-Background: 1` don't extend the session
+- Cookie sessions with a **3 h sliding idle timeout** (client decision) and a 12 h absolute cap
+  (`resolve_session`); polling requests with `X-Rentory-Background: 1` don't extend the session
 - `CurrentUser` dependency, `/auth/me`, `/auth/logout`, the dev-only `/dev/login-as/{id}`
 - `notify()` + an email outbox that the worker sends with 1 min / 5 min retries
 - CSRF header check for every POST/PUT/PATCH/DELETE (`app/core/csrf.py`)
+
+## Client decisions that affect you (QA, Nov 20; details in docs/decisions.md)
+
+- **Auth is top priority** together with Son's org features. Ship D1, D2, D4 first.
+- **TOTP is optional for everyone, operators included.** It moved to Stretch (D3).
+- **Email is the notification channel we rely on.** Web push only if iOS works without pain.
+  No KakaoTalk.
+- **Signup must collect consent:** terms of service covering return-photo collection and
+  that other students can see some of your data (D1).
+- **English only** for v1.0.
 
 ## Your call
 
@@ -23,7 +35,6 @@ how many steps signup takes in the UI.
 
 - `CurrentUser`, `CurrentSession` (exists): keep the import path `app.auth.deps`.
 - `notify(db, user_id=..., event_type=..., title=..., link=..., event_key=...)` (exists).
-- `user_has_active_totp(db, user_id) -> bool` in `app/auth/service.py`, needed by Son (D3).
 - `consume_reauth(db, session, action: str, target: str)` in `app/auth/service.py`: raises
   `HTTPException(403, "reauth_required")` unless the session re-authenticated for exactly this
   action + target in the last 5 minutes; marks the grant used. Needed by Son and Minh (D4).
@@ -50,8 +61,14 @@ Done when:
 - [ ] Name 1-30 chars, student ID 1-20 chars, both trimmed, whitespace-only rejected
 - [ ] User + personal org (`create_personal_org`) created in **one** transaction
 - [ ] Code email goes through `queue_email` and shows up in Mailpit
+- [ ] Required, unticked-by-default checkbox: "I agree to the Terms of Service and Privacy
+      Policy". The terms must say that return photos are collected and that your name, org and
+      reservation status are visible to other students who share an org or provider with you
+      (client QA #5). Store `terms_version` + `terms_accepted_at` on the user. No checkbox -> 400
+- [ ] `/terms` and `/privacy` pages readable without login and linked from signup (DOC-04).
+      Kamran writes the text; you build the pages
 - [ ] Frontend: signup screen(s) reachable from `/login`; field errors shown next to the field
-- [ ] Tests: code expiry, rate limit, wrong-code lockout, duplicate email
+- [ ] Tests: code expiry, rate limit, wrong-code lockout, duplicate email, missing consent
 
 ### [Must] D2 · Login and logout
 
@@ -65,13 +82,17 @@ Done when:
 - [ ] Password failures counted per email over 15 min; from the 5th failure a 60 s lock that
       doesn't block existing sessions (SEC-POLICY-11)
 - [ ] Max 5 sessions per account: a 6th login ends the one with the oldest last activity
+- [ ] Idle timeout is 3 h and slides with real use (already in `resolve_session`; don't
+      shorten it)
 - [ ] Pending TOTP step expires after 10 min
 - [ ] Frontend: real form on `LoginPage` above the dev picker (keep the picker, it's dev-only)
 - [ ] Tests: lockout timing, 6th-session eviction, TOTP-required path
 
-### [Must] D3 · TOTP and recovery codes
+### [Stretch] D3 · TOTP and recovery codes (optional for everyone)
 
-**Due:** Nov 28 · **SRS:** AUTH-TOTP-01..12, SEC-POLICY-08/09/10/16, BR-ORG-02
+**SRS:** AUTH-TOTP-01..12, SEC-POLICY-08/09/10/16. Client QA #1: operators work without an
+authenticator app, so TOTP is opt-in for all users and nothing may require it. Do this after
+D1, D2, D4, D5, D6.
 
 Done when:
 - [ ] Setup shows a QR + manual key; activates only after a fresh valid code
@@ -80,8 +101,6 @@ Done when:
       `TOTP_ENC_KEY`), never returned again after setup
 - [ ] On first activation: 10 recovery codes x 8 digits, single use, shown with copy/download
 - [ ] TOTP + recovery failures share one counter: 5 ends the attempt, 10 in 10 min -> 10 min lock
-- [ ] Operators can't delete their last authenticator (BR-ORG-02)
-- [ ] `user_has_active_totp(db, user_id)` exported for Son
 - [ ] Your call: let users view recovery codes again later (needs them stored encrypted,
       SEC-POLICY-16), or show once + "reissue" only. Both are compliant.
 
@@ -141,4 +160,5 @@ doesn't log the user in automatically.
 ### [Stretch] D10 · Email preferences and web push
 
 **SRS:** MAIL-PREF-01/02, WEB-PUSH-01..03. Email on/off per account; security emails can't be
-turned off.
+turned off. Client QA #3: email is the channel we rely on. Add web push only if it works on iOS
+(home-screen PWA) without a big detour; otherwise skip it and say so in the demo.

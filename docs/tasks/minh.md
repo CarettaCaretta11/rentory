@@ -1,3 +1,5 @@
+<!-- Changed by client QA (Nov 20): #1 eligible operator needs no TOTP; #3 reminders by email; #4 pickup never blocked, partial/swap handover with comments (M3, M5); #6 history per active org (M8); #7 English only. -->
+
 # Minh: Loan lifecycle (review, pickup, return, inspection), jobs, history
 
 **You own:** `backend/app/loans/`, `backend/app/jobs/`, `frontend/src/features/loans/`, and the
@@ -11,6 +13,18 @@ BR-RETURN-01..04, BR-RES-05, BR-MAIL-01, Appendix B.1
 - `notify()` for every "tell the borrower" step; use `event_key` so retries don't duplicate
 - `require_provider_role()` for operator routes; `usePolling()` on the frontend for task lists
 - `check_availability(..., exclude_reservation_id=...)` (Lull's; stub until Nov 25)
+
+## Client decisions that affect you (QA, Nov 20; details in docs/decisions.md)
+
+- **Pickup must not block the people at the counter** (M3): if a unit is broken or missing,
+  the operator records a comment and hands over what's there (or swaps in another unit)
+  instead of being forced to cancel and rebook.
+- **Comments on operator actions:** handover, collection and inspection each take an optional
+  free-text note, shown in history.
+- **One active org at a time** (Slack/Discord style): borrower history is per active org (M8).
+- **TOTP is not required for operators**, so the "eligible operator" for BR-03 is any active
+  operator of the provider who isn't a party to the loan.
+- **Reminders go by email** (plus the notification tab). **English only.**
 
 ## Your call
 
@@ -72,10 +86,20 @@ Done when:
       not a closure day
 - [ ] Recipient = a logged-in account: the individual, or a current Owner/Admin/Editor of the
       borrower org. Operator picks them from that list; no student ID / phone collected
-- [ ] **All** assigned assets are Normal, not on loan to someone else, and past their re-lend
-      time `max(collection + 60 min, inspection done)`; otherwise reject and say which asset
-- [ ] Full quantity at once; only the first confirmation counts (a retry returns the same result)
-- [ ] Stores handover time, recipient, operator, asset numbers; status -> on loan
+- [ ] Unit-level problems never hard-block the handover (client QA #4, deviates from
+      BR-LOAN-01 / LOAN-PICKUP-05). If an assigned asset isn't Normal, is still out, or is inside
+      its re-lend buffer `max(collection + 60 min, inspection done)`, show which one and why as a
+      **warning**. The operator can then:
+    - swap in another free Normal unit of the same type, or
+    - hand over fewer units than reserved,
+  either way with a **required comment** (1-1000 chars). Units not handed over are released
+  from the reservation in the same transaction, and the loan records reserved vs handed-over
+  quantity
+- [ ] Hard errors stay only for things that make the action meaningless: wrong provider,
+      reservation not confirmed or already handed over, pickup window closed, recipient not
+      allowed, zero units handed over
+- [ ] Only the first confirmation counts (a retry returns the same result)
+- [ ] Stores handover time, recipient, operator, asset numbers, comment; status -> on loan
 - [ ] Recipient + person in charge notified with the return deadline
 - [ ] Self-transaction rule applies (operator can't hand over to themselves / their own org)
 
@@ -106,6 +130,8 @@ Done when:
       Damaged
 - [ ] Before collection an operator can reject an online request (reason 1-1000); assets stay
       on loan
+- [ ] Optional operator comment (<= 1000 chars) on collection and on each inspection,
+      shown in history
 - [ ] Transaction status recomputed with M1 after every action; retries don't double-count
 - [ ] Early return shortens the asset's assignment so the next reservation can start sooner
 - [ ] `blocked_asset_ids()` (or equivalent) exported for Lull's availability
@@ -139,10 +165,12 @@ Done when:
 **Due:** Dec 4 · **SRS:** LOAN-HISTORY-01..05, BR-LOAN-03
 
 Done when:
-- [ ] Borrower history per org, operator history per provider, 20 per page, newest first
+- [ ] Borrower history for the **active org only** (client QA #6: Slack/Discord-style
+      switching, so no consolidated cross-org view, unlike LOAN-HISTORY-01); operator history per
+      provider; 20 per page, newest first
 - [ ] Filters: status, reservation period, item
 - [ ] Detail shows every event in order (requested, approved, picked up, return requested,
-      collected, inspected...) with actor, time and reason
+      collected, inspected...) with actor, time, reason and operator comments
 - [ ] Overdue is judged by actual collection time; "awaiting inspection" is not overdue
 
 ### [Stretch] M9 · Loan extension

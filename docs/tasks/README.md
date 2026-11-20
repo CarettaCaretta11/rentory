@@ -1,3 +1,5 @@
+<!-- Changed by client QA (Nov 20) #1-#7: added the pointer to docs/decisions.md; the briefs below carry the details. -->
+
 # Task briefs
 
 One brief per person. Each `### [Must]` / `### [Stretch]` heading is one GitHub issue
@@ -10,6 +12,9 @@ One brief per person. Each `### [Must]` / `### [Stretch]` heading is one GitHub 
 | Lull | Catalog, search, availability, reservation creation | [lull.md](lull.md) |
 | Minh | Loan lifecycle: review, pickup, return, inspection, jobs, history | [minh.md](minh.md) |
 | Kamran | Misc: repo, CI, reviews, integration, demo | (manages the board) |
+
+Client QA answers (Nov 20) are already folded into the briefs; the full list is in
+[../decisions.md](../decisions.md).
 
 ## How to read a brief
 

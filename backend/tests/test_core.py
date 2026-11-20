@@ -1,9 +1,12 @@
+# Changed by client QA (Nov 20) #2: session tests now use the 3 h sliding idle timeout from
+# settings instead of a hard-coded 30 min.
 from datetime import timedelta
 
 import pytest
 
 from app.auth.models import UserSession
 from app.auth.service import is_allowed_email, normalize_email
+from app.core.config import settings
 from app.core.time import KST, is_half_hour_step
 from app.reservations.service import assignment_interval, intervals_overlap
 from tests.conftest import login
@@ -49,11 +52,28 @@ def test_csrf_header_required(client, make_user):
     assert r.status_code == 403
 
 
-def test_idle_session_expires(client, db, make_user):  # SEC-POLICY-13
+def test_idle_timeout_is_three_hours():  # client QA #2
+    assert settings.session_idle_minutes == 180
+
+
+def test_activity_slides_the_idle_deadline(client, db, make_user):
     u = make_user()
     login(client, u)
     sess = db.query(UserSession).filter_by(user_id=u.id).one()
-    sess.last_active_at -= timedelta(minutes=30)  # exactly at the deadline -> expired
+    sess.last_active_at -= timedelta(minutes=settings.session_idle_minutes - 1)
+    db.flush()
+    assert client.get("/api/v1/auth/me").status_code == 200  # still alive, and timer reset
+    db.refresh(sess)
+    sess.last_active_at -= timedelta(minutes=settings.session_idle_minutes - 1)
+    db.flush()
+    assert client.get("/api/v1/auth/me").status_code == 200  # reset again
+
+
+def test_idle_session_expires(client, db, make_user):
+    u = make_user()
+    login(client, u)
+    sess = db.query(UserSession).filter_by(user_id=u.id).one()
+    sess.last_active_at -= timedelta(minutes=settings.session_idle_minutes)  # at deadline
     db.flush()
     assert client.get("/api/v1/auth/me").status_code == 401
 

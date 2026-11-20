@@ -1,3 +1,5 @@
+# Changed by client QA (Nov 20) #1: operators manage inventory without an authenticator app, so
+# require_provider_role no longer plans a TOTP check (BR-ORG-02 deviation). See docs/decisions.md.
 """Role checks for routes. Owner: Son. Everyone uses these; don't hand-roll permission checks.
 
 Borrower side - the route must have an `org_id` path parameter:
@@ -65,7 +67,12 @@ def require_org_role(*roles: Role) -> Callable[..., Membership]:
 
 
 def require_provider_role(*roles: Role) -> Callable[..., Membership]:
-    """TODO(Son+Dat): also require active TOTP for operator roles (BR-ORG-02) once Dat adds it."""
+    """Operator/Provider Admin check for routes with a `provider_id` path parameter.
+
+    Client QA (Nov 20): operators manage their inventory without an authenticator app, so TOTP
+    is NOT required here (deviation from BR-ORG-02 / SEC-POLICY-08, see docs/decisions.md).
+    The self-transaction rule (BR-03) is a separate, per-transaction check in loans/.
+    """
     allowed = set(roles) or set(PROVIDER_ROLES)
 
     def dep(provider_id: int, user: CurrentUser, db: DbSession) -> Membership:

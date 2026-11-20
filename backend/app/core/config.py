@@ -1,3 +1,5 @@
+# Changed by client QA (Nov 20) #2: session idle timeout 30 min -> 3 h, extended by every real
+# request (SEC-POLICY-13 deviation). See docs/decisions.md.
 """App settings, read from environment variables (or the repo-root .env file)."""
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -17,9 +19,11 @@ class Settings(BaseSettings):
     mail_from: str = "Rentory <no-reply@rentory.local>"
     frontend_url: str = "http://localhost:5173"
 
-    # Sessions (SEC-POLICY-13): 30 min idle OR 12 h absolute, whichever comes first
+    # Sessions. Client QA (Nov 20) replaced SEC-POLICY-13's 30 min with a 3 h idle timeout that
+    # slides: every real request resets it, background polling does not (see auth/deps.py).
+    # The 12 h absolute cap is kept (covers a full counter shift); see docs/decisions.md.
     session_cookie_name: str = "rentory_session"
-    session_idle_minutes: int = 30
+    session_idle_minutes: int = 180
     session_absolute_hours: int = 12
     cookie_secure: bool = False  # must be True in prod (HTTPS only)
 

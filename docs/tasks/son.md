@@ -1,3 +1,5 @@
+<!-- Changed by client QA (Nov 20): #1 TOTP not required for operators, S6 moved to Stretch; #6 Slack/Discord-style active org (S1); #7 org features first, English only. -->
+
 # Son: Organizations, roles, provider settings, platform admin
 
 **You own:** `backend/app/orgs/`, `frontend/src/features/orgs/`, and the two selectors in the
@@ -12,6 +14,14 @@ header (`frontend/src/layout/AppLayout.tsx`, coordinate with Kamran)
   non-member -> 404, wrong role -> 403, terminated org -> 404 (tested)
 - `create_personal_org()` (Dat's signup calls it), seed data with the Clubs Union provider,
   two operators, and a climbing club with an Owner and a Viewer
+
+## Client decisions that affect you (QA, Nov 20; details in docs/decisions.md)
+
+- **Org features are top priority** together with Dat's auth. Ship S1-S4 first.
+- **Org switching works like Slack / Discord:** one active org at a time, and every screen
+  shows only that org's data (S1).
+- **TOTP is not required for operators.** S6 is now an optional Stretch.
+- **English only** for v1.0.
 
 ## Your call
 
@@ -39,6 +49,12 @@ API sketch: `GET /orgs/mine` -> `[{org: {id, name, kind}, role}]`, personal org 
 Done when:
 - [ ] Header shows two **separate** controls: selected provider and active borrower org
       ("Acting as")
+- [ ] Switching the active org behaves like switching a Slack workspace / Discord server:
+      reservations, history, bookmarks and members all re-scope to that org, nothing is merged
+      across orgs. On switch, navigate to that org's home and invalidate org-scoped queries
+      (keys that include the org id)
+- [ ] Active org survives a reload (store its id; fall back to the personal org if the
+      membership is gone)
 - [ ] Hooks `useActiveOrg()` / `useSelectedProvider()` exported from `features/orgs/`
 - [ ] Switching org never auto-submits a half-filled form in the new scope
 - [ ] Terminated orgs don't appear in the selector
@@ -105,14 +121,11 @@ Done when:
 - [ ] A role change revokes that user's sessions
 - [ ] Re-auth required for role changes
 
-### [Must] S6 · TOTP required for operators
+### [Stretch] S6 · Optional per-provider "require TOTP" switch
 
-**Due:** Dec 3 · **SRS:** BR-ORG-02, SEC-POLICY-08
-
-Done when:
-- [ ] `require_provider_role` rejects operators without active TOTP (`user_has_active_totp`
-      from Dat), with a clear "set up TOTP first" error the frontend can act on
-- [ ] Seed operators get TOTP (or a dev-only bypass flag, clearly marked)
+**SRS:** BR-ORG-02, SEC-POLICY-08. Client QA #1: operators must be able to work without an
+authenticator app, so this is off by default. Only if time allows: a Provider Admin setting that,
+when on, makes `require_provider_role` reject operators without TOTP. Depends on Dat's D3.
 
 ### [Stretch] S7 · Ownership transfer
 

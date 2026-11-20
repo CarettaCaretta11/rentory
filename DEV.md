@@ -32,19 +32,23 @@ Each of you owns one slice of the app end to end: its FastAPI routes, its DB mod
 
 | Who | Area (SRS) | Must have by Dec 4 | Stretch |
 | --- | --- | --- | --- |
-| Dev 1 | Auth, accounts, email and notifications (4.1–4.5, 4.14, 5.3) | KAIST-email signup with email code, login/logout with HttpOnly cookie sessions, the shared `get_current_user` dependency, TOTP + recovery codes for operators, re-auth helper, profile page, the shared `notify()` service (email + notification tab) | Trusted devices, rate limits, withdrawal grace period, web push |
-| Dev 2 | Organizations and permissions (4.6, 4.9) | Personal org on signup, group/provider applications + Platform Admin review, invitations and roles, the shared `require_org_role()` / `require_provider_role()` checks, provider/org switcher in the UI, provider settings (policy, calendar, counter: BR-RES-02, BR-RES-08) | Ownership transfer, termination, bookmarks |
-| Dev 3 | Catalog, search and reservations (4.7, 4.8, 4.10) | Item types and assets with photos, provider directory + item search, availability calculation (BR-RES-06) as a shared `check_availability()`, reservation create with policy and limit checks, cancel before pickup | Categories/tags filters, closure-day impact warnings |
-| Dev 4 | Loan lifecycle and jobs (4.10 review, 4.11–4.13) | Approve/reject, pickup handover, return request with photos, collection + inspection, transaction state machine (BR-RETURN-03), history page, operator task list, background jobs for expiry and reminders | Extensions, repair/loss lifecycle, CSV export |
+| Dat | Auth, accounts, email and notifications (4.1–4.5, 4.14, 5.3) | KAIST-email signup with email code, login/logout with lockouts and the 5-session cap, TOTP + recovery codes, the shared re-auth helper, notification tab, profile + password change | New-device email check, password reset, withdrawal grace period, email prefs + web push |
+| Son | Organizations and permissions (4.6, 4.9) | Org switcher + provider selector, group/provider applications + Platform Admin review, invitations and member roles, provider settings (counter, calendar, lending policy: BR-RES-02, BR-RES-08), provider staff, TOTP required for operators | Ownership transfer, termination, bookmarks |
+| Lull | Catalog, search and reservations (4.7, 4.8, 4.10) | Item types, assets + status history, shared photo storage, availability (BR-RES-06), provider directory + search, reservation create with every policy check, my reservations + cancel | Categories/tags, impact warnings, change person in charge |
+| Minh | Loan lifecycle and jobs (4.10 review, 4.11–4.13) | State machine (BR-RETURN-03), approve/reject, pickup handover, return request with photos, collection + inspection, operator task list, expiry + reminder jobs, history | Extensions, loss/repair lifecycle, factual corrections, CSV export |
 | Kamran | Misc: lead, manages everything, helps everywhere | Repo, CI and branch rules; Docker scaffold and seed data; shared frontend layout and API client; reviews; merges `develop` → `main`; end-to-end testing across slices; pairing with whoever is behind; demo and presentation prep | Cut features (inquiries, announcements, Korean/English UI) |
 
 **Cut from the demo for now:** inquiries (4.15), announcements (4.16), data retention/erasure jobs (4.17) and the full Korean/English UI. The SRS says these are mandatory, so we'll ask the TA how they're graded. If there's time, Kamran picks them up first.
 
-**Stuff other people are waiting on.** Merge these early, even as stubs. A stub is a function with the final signature that returns fake data, which unblocks everyone.
+**Stuff other people are waiting on.** The shared pieces already exist as working code or stubs with their final signatures, so nobody is blocked on day one. Owners make them real by these dates:
 
-- **Nov 20:** at kickoff, we agree on the DB schema together (users, orgs, memberships, item types, assets, reservations, loan assets).
-- **Nov 22:** Dev 1 merges `get_current_user` + `notify()`. Dev 2 merges the role-check dependencies.
-- **Nov 25:** Dev 3 merges `check_availability()` + the reservation model. From "Pending approval" onward, everything is Dev 4's.
+- **Nov 23:** Lull + Minh agree the `Reservation` / `ReservationAsset` columns (30-min call). Son decides whether providers keep sharing the `organizations` table.
+- **Nov 24:** Son merges `get_lending_policy()` (returning the defaults is fine). Minh merges the state machine (pure functions + tests).
+- **Nov 25:** Lull replaces the `check_availability()` stub with the real rule.
+- **Nov 27:** Lull's shared `storage` module (photo upload/serve) lands, so Minh can do return photos.
+- **Nov 28:** Dat's `consume_reauth()` and `user_has_active_totp()` land for Son and Minh.
+
+Each person's full list, with "done when" checklists, is in `docs/tasks/<name>.md` and on the GitHub board.
 
 ## Where the code lives
 
@@ -55,13 +59,13 @@ rentory/
 ├── backend/
 │   ├── app/
 │   │   ├── core/            # config, DB session, security utils   (Kamran)
-│   │   ├── auth/            # Dev 1
-│   │   ├── notifications/   # Dev 1
-│   │   ├── orgs/            # Dev 2
-│   │   ├── catalog/         # Dev 3
-│   │   ├── reservations/    # Dev 3
-│   │   ├── loans/           # Dev 4
-│   │   ├── jobs/            # Dev 4  (expiry, reminders)
+│   │   ├── auth/            # Dat
+│   │   ├── notifications/   # Dat
+│   │   ├── orgs/            # Son
+│   │   ├── catalog/         # Lull
+│   │   ├── reservations/    # Lull
+│   │   ├── loans/           # Minh
+│   │   ├── jobs/            # Minh  (expiry, reminders)
 │   │   └── main.py
 │   ├── alembic/             # DB migrations
 │   └── tests/<area>/
@@ -130,10 +134,10 @@ Before you click "Ready for review", check these (they're in the PR template too
 These are small habits that save us from the classic "5 people, 1 repo" headaches. The migrations one matters most.
 
 - **Commit messages:** `type(area): what you did`, where type is one of `feat`, `fix`, `refactor`, `test`, `docs`, `chore`. Example: `feat(reservations): reject requests over the org limit`.
-- **DB migrations (Alembic):** one autogenerated migration per PR, and read it before committing because autogenerate misses things. If two people add migrations in parallel, Alembic ends up with two "heads" and refuses to upgrade. So after rebasing, run `alembic heads`. If it shows two, delete your migration file and run `alembic revision --autogenerate` again on top. Never edit a migration that's already on `develop`.
+- **DB migrations (Alembic):** one autogenerated migration per PR (`docker compose exec backend alembic revision --autogenerate -m "add item types"`), and read it before committing because autogenerate misses things. CI runs `alembic check`, so a model change without a migration fails the build. If two people add migrations in parallel, Alembic ends up with two "heads" and refuses to upgrade. So after rebasing, run `alembic heads`. If it shows two, delete your migration file and run `alembic revision --autogenerate` again on top. Never edit a migration that's already on `develop`.
 - **API contract:** agree on the endpoint and its request/response shape in the issue before anyone codes it. Routes live under `/api/v1/<area>`. FastAPI's `/docs` page is the source of truth, and the frontend regenerates its TypeScript types with `npm run gen:api`. Errors are 4xx/5xx with a `{"detail": ...}` body (INT-COMM-03).
 - **Time:** store everything as `timestamptz` in UTC and only convert to KST for display. Reservation times snap to 30-minute steps (OE-06).
 - **Secrets:** never commit `.env`; copy `.env.example` instead. In dev, all emails land in Mailpit at `localhost:8025`, so no real inbox gets spammed.
-- **Code style:** run `pre-commit install` once. After that, `ruff` (backend) and ESLint + Prettier (frontend) run automatically on every commit.
-- **Running locally:** `docker compose up` starts the DB, Mailpit, backend and frontend. `python -m app.seed` loads demo users and items.
+- **Code style:** run `pip install pre-commit && pre-commit install` once. After that, `ruff` (backend) and Prettier (frontend) run automatically on every commit. CI also runs `oxlint` on the frontend.
+- **Running locally:** `docker compose up` starts the DB, Mailpit, backend, worker and frontend. `docker compose exec backend python -m app.seed` loads demo users and orgs. See README.md.
 - **Daily check-in:** every day by 10:00, drop one line in the chat: done / next / blocked.

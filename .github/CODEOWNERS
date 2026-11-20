@@ -1,0 +1,21 @@
+# Each path's owner is auto-requested as reviewer. Replace the handles with real GitHub usernames.
+# Later lines win, so the catch-all goes first.
+
+*                                   @kamran-github-handle
+
+/backend/app/auth/                  @dat-github-handle
+/backend/app/notifications/         @dat-github-handle
+/frontend/src/features/auth/        @dat-github-handle
+/frontend/src/features/notifications/ @dat-github-handle
+
+/backend/app/orgs/                  @son-github-handle
+/frontend/src/features/orgs/        @son-github-handle
+
+/backend/app/catalog/               @lull-github-handle
+/backend/app/reservations/          @lull-github-handle
+/frontend/src/features/catalog/     @lull-github-handle
+/frontend/src/features/reservations/ @lull-github-handle
+
+/backend/app/loans/                 @minh-github-handle
+/backend/app/jobs/                  @minh-github-handle
+/frontend/src/features/loans/       @minh-github-handle

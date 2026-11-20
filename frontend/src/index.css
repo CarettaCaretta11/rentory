@@ -1,0 +1,114 @@
+/* Minimal base styles. Pick a UI library as a team (see README) before building real screens. */
+:root {
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    'Noto Sans KR',
+    sans-serif;
+  color: #1d1d1f;
+  background: #f7f7f8;
+  line-height: 1.5;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: inherit;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 24px;
+  background: #fff;
+  border-bottom: 1px solid #e5e5ea;
+}
+.topbar nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.topbar nav a {
+  text-decoration: none;
+  color: #555;
+}
+.topbar nav a.active {
+  color: #000;
+  font-weight: 600;
+}
+.brand {
+  font-size: 18px;
+}
+.context {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pill {
+  padding: 2px 10px;
+  border: 1px solid #d0d0d5;
+  border-radius: 999px;
+  font-size: 13px;
+}
+.badge {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #e7f1fb;
+  font-size: 12px;
+}
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px;
+}
+.page.narrow {
+  max-width: 480px;
+}
+.card {
+  background: #fff;
+  border: 1px solid #e5e5ea;
+  border-radius: 8px;
+  padding: 16px;
+}
+.list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.list button {
+  width: 100%;
+  text-align: left;
+  padding: 10px;
+  border: 1px solid #e5e5ea;
+  border-radius: 6px;
+  background: #fff;
+}
+.link {
+  background: none;
+  border: none;
+  color: #0b57d0;
+  padding: 0;
+}
+.muted {
+  color: #6e6e73;
+}
+.error {
+  color: #c5221f;
+}

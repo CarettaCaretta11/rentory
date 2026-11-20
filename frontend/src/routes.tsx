@@ -1,0 +1,29 @@
+import { createBrowserRouter, Navigate } from 'react-router'
+import AppLayout from './layout/AppLayout'
+import LoginPage from './features/auth/LoginPage'
+import ProvidersPage from './features/catalog/ProvidersPage'
+import MyReservationsPage from './features/reservations/MyReservationsPage'
+import OrgsPage from './features/orgs/OrgsPage'
+import AdminPage from './features/orgs/AdminPage'
+import OperatorPage from './features/loans/OperatorPage'
+import NotificationsPage from './features/notifications/NotificationsPage'
+
+/**
+ * All routes in one place. Add yours under the AppLayout children (logged-in pages) or next
+ * to /login (public pages: signup, password reset, terms, privacy - DOC-04).
+ */
+export const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
+  {
+    element: <AppLayout />,
+    children: [
+      { index: true, element: <Navigate to="/providers" replace /> },
+      { path: 'providers', element: <ProvidersPage /> },
+      { path: 'reservations', element: <MyReservationsPage /> },
+      { path: 'orgs', element: <OrgsPage /> },
+      { path: 'admin', element: <AdminPage /> },
+      { path: 'operator', element: <OperatorPage /> },
+      { path: 'notifications', element: <NotificationsPage /> },
+    ],
+  },
+])

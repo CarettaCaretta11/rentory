@@ -4,6 +4,24 @@ from datetime import date, time, timedelta
 
 from pydantic import BaseModel, ConfigDict
 
+from app.orgs.models import OrgKind, Role
+
+
+class OrgOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    kind: OrgKind
+
+
+class MyOrgOut(BaseModel):
+    """One of the current user's memberships: the org and the user's role in it."""
+
+    org: OrgOut
+    role: Role
+
+
 # BR-RES-08 / BR-RES-01 / BR-RES-02 / BR-LOAN-02 / BR-RES-03 / BR-RES-04 defaults.
 DEFAULT_MAX_PERIOD_MINUTES = 168 * 60
 DEFAULT_MIN_LEAD_MINUTES = 60

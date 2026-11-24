@@ -1,5 +1,37 @@
-import Placeholder from '../../components/Placeholder'
+import { useActiveOrg } from './orgScope'
+import { roleLabel, type MyOrg } from './useMyOrgs'
 
+/** My organizations (S1). Invitations, members and applications arrive with S2/S3. */
 export default function OrgsPage() {
-  return <Placeholder title="Organizations" owner="Son" brief="docs/tasks/son.md" />
+  const { activeOrg, borrowerOrgs, providerMemberships, switchOrg, isPending } = useActiveOrg()
+  if (isPending) return <p>Loading…</p>
+
+  const row = (m: MyOrg, switchable: boolean) => (
+    <li key={m.org.id} className="card">
+      <strong>{m.org.kind === 'personal' ? 'Myself (personal)' : m.org.name}</strong>
+      <span className="badge">{roleLabel(m.role)}</span>
+      {switchable &&
+        (m.org.id === activeOrg?.org.id ? (
+          <span className="badge">Active</span>
+        ) : (
+          <button className="link" style={{ marginLeft: 8 }} onClick={() => switchOrg(m.org.id)}>
+            Switch to this org
+          </button>
+        ))}
+    </li>
+  )
+
+  return (
+    <div>
+      <h1>Organizations</h1>
+      <h2>Borrowing as</h2>
+      <ul className="list">{borrowerOrgs.map((m) => row(m, true))}</ul>
+      {providerMemberships.length > 0 && (
+        <>
+          <h2>Provider staff</h2>
+          <ul className="list">{providerMemberships.map((m) => row(m, false))}</ul>
+        </>
+      )}
+    </div>
+  )
 }

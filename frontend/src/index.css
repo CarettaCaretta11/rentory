@@ -112,3 +112,9 @@ button {
 .error {
   color: #c5221f;
 }
+.pill-select {
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+}

@@ -1,12 +1,17 @@
 // Changed by client QA (Nov 20) #6: org switching works like Slack/Discord (one active org at a
 // time), and #7: English-only UI for v1.0. See docs/decisions.md.
 import { NavLink, Navigate, Outlet, useNavigate } from 'react-router'
-import { useLogout, useMe } from '../features/auth/useMe'
+import { useLogout, useMe, type Me } from '../features/auth/useMe'
+import {
+  ActiveOrgSelector,
+  OrgScopeProvider,
+  ProviderSelector,
+  useActiveOrg,
+} from '../features/orgs'
 
 /**
- * Shell for every logged-in page. Owner: Kamran.
- * Son replaces the two placeholders with the real provider selector and active
- * borrower-organization selector - they must stay two separate controls (UI-GENERAL-04).
+ * Shell for every logged-in page. Owner: Kamran. The two header selectors are Son's
+ * (features/orgs) and must stay two separate controls (UI-GENERAL-04).
  *
  * Client QA (Nov 20): switching the active org works like switching a Slack workspace or a
  * Discord server. Everything below the header shows ONE org at a time; there are no combined
@@ -15,11 +20,21 @@ import { useLogout, useMe } from '../features/auth/useMe'
  */
 export default function AppLayout() {
   const me = useMe()
-  const logout = useLogout()
-  const navigate = useNavigate()
 
   if (me.isPending) return <p className="page">Loading…</p>
   if (!me.data) return <Navigate to="/login" replace />
+
+  return (
+    <OrgScopeProvider key={me.data.id} userId={me.data.id}>
+      <Shell me={me.data} />
+    </OrgScopeProvider>
+  )
+}
+
+function Shell({ me }: { me: Me }) {
+  const logout = useLogout()
+  const navigate = useNavigate()
+  const { activeOrg } = useActiveOrg()
 
   return (
     <div className="app">
@@ -30,15 +45,15 @@ export default function AppLayout() {
           <NavLink to="/reservations">My reservations</NavLink>
           <NavLink to="/orgs">Organizations</NavLink>
           <NavLink to="/operator">Operator</NavLink>
-          {me.data.is_platform_admin && <NavLink to="/admin">Platform admin</NavLink>}
+          {me.is_platform_admin && <NavLink to="/admin">Platform admin</NavLink>}
           <NavLink to="/notifications">Notifications</NavLink>
         </nav>
         <div className="context">
-          <span className="pill">Provider: —</span>
-          <span className="pill">Acting as: personal</span>
+          <ProviderSelector />
+          <ActiveOrgSelector />
         </div>
         <div className="user">
-          {me.data.name}
+          {me.name}
           <button
             className="link"
             onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login') })}
@@ -48,7 +63,8 @@ export default function AppLayout() {
         </div>
       </header>
       <main className="page">
-        <Outlet />
+        {/* Remount on org switch: no half-filled form carries over into the new org. */}
+        <Outlet key={activeOrg?.org.id ?? 'none'} />
       </main>
     </div>
   )

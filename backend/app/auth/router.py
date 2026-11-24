@@ -10,13 +10,31 @@ from sqlalchemy import select
 
 from app.auth.deps import CurrentSession, CurrentUser
 from app.auth.models import User
-from app.auth.schemas import UserOut
-from app.auth.service import create_session, revoke_session
+from app.auth.schemas import (
+    SignupCodeIn,
+    SignupCompleteIn,
+    SignupTicketOut,
+    SignupVerifyIn,
+    UserOut,
+)
+from app.auth.service import (
+    FieldError,
+    complete_signup,
+    create_session,
+    issue_signup_code,
+    revoke_session,
+    verify_signup_code,
+)
 from app.core.config import settings
 from app.core.db import DbSession
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 dev_router = APIRouter(prefix="/dev", tags=["dev only"])
+
+
+def field_error(e: FieldError) -> HTTPException:
+    """400 that names the field, so the frontend can show the message next to it."""
+    return HTTPException(status.HTTP_400_BAD_REQUEST, {"field": e.field, "message": e.message})
 
 
 def set_session_cookie(response: Response, token: str) -> None:
@@ -40,6 +58,43 @@ def me(user: CurrentUser) -> User:
 def logout(sess: CurrentSession, db: DbSession, response: Response) -> None:
     revoke_session(db, sess)  # server-side revoke, not just clearing the cookie (AUTH-SESSION-07)
     response.delete_cookie(settings.session_cookie_name, path="/")
+
+
+@router.post("/signup/code", status_code=status.HTTP_202_ACCEPTED)
+def signup_code(body: SignupCodeIn, db: DbSession) -> None:
+    """Step 1: email a code. Same 202 whether or not the email has an account (AUTH-USER-07)."""
+    try:
+        issue_signup_code(db, body.email)
+    except FieldError as e:
+        raise field_error(e) from None
+
+
+@router.post("/signup/verify", response_model=SignupTicketOut)
+def signup_verify(body: SignupVerifyIn, db: DbSession) -> SignupTicketOut:
+    """Step 2: trade the emailed code for a signup ticket (single use, valid 10 min)."""
+    try:
+        ticket = verify_signup_code(db, body.email, body.code)
+    except FieldError as e:
+        raise field_error(e) from None
+    return SignupTicketOut(signup_ticket=ticket)
+
+
+@router.post("/signup/complete", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def signup_complete(body: SignupCompleteIn, db: DbSession, response: Response) -> User:
+    """Step 3: create the account + personal org, then log the new user in (AUTH-USER-10)."""
+    try:
+        user = complete_signup(
+            db,
+            ticket=body.signup_ticket,
+            name=body.name,
+            student_id=body.student_id,
+            password=body.password,
+            accept_terms=body.accept_terms,
+        )
+    except FieldError as e:
+        raise field_error(e) from None
+    set_session_cookie(response, create_session(db, user))
+    return user
 
 
 @dev_router.get("/users", response_model=list[UserOut])

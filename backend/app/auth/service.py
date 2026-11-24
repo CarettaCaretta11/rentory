@@ -6,12 +6,24 @@ from datetime import timedelta
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
+from fastapi import HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from zxcvbn import zxcvbn
 
-from app.auth.models import AccountState, User, UserSession
+from app.auth.models import (
+    AccountState,
+    AuthFailure,
+    SignupCode,
+    SignupTicket,
+    User,
+    UserSession,
+)
 from app.core.config import settings
 from app.core.time import utcnow
+from app.notifications.service import queue_email
+from app.orgs.service import create_personal_org
 
 _hasher = PasswordHasher()  # argon2id with the library's recommended params (SEC-POLICY-04)
 
@@ -101,3 +113,250 @@ def resolve_session(db: Session, token: str, *, touch: bool = True) -> UserSessi
 def revoke_session(db: Session, sess: UserSession) -> None:
     sess.revoked_at = utcnow()
     db.commit()
+
+
+# --- Signup field validation (BR-ACCOUNT-01, SEC-POLICY-02/03) -----------------------------
+
+
+class FieldError(ValueError):
+    """One input field failed validation. The router turns it into a 400 for that field."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+        self.message = message
+
+
+def clean_name(raw: str) -> str:
+    name = raw.strip()
+    if not 1 <= len(name) <= 30:
+        raise FieldError("name", "Name must be 1 to 30 characters.")
+    return name
+
+
+def clean_student_id(raw: str) -> str:
+    student_id = raw.strip()
+    if not 1 <= len(student_id) <= 20:
+        raise FieldError("student_id", "Student ID must be 1 to 20 characters.")
+    return student_id
+
+
+def validate_password(password: str, *, email: str, name: str) -> None:
+    """Raise FieldError unless the password meets SEC-POLICY-02/03. Also used by D6 and D8.
+
+    No composition rules, no trimming, no case changes: the password is checked as typed.
+    """
+    if not 12 <= len(password) <= 128:  # len() counts Unicode code points
+        raise FieldError("password", "Use 12 to 128 characters.")
+    if password.isdigit():
+        raise FieldError("password", "A password can't be digits only. Add some words.")
+
+    local_part = normalize_email(email).partition("@")[0]
+    folded_name = name.strip().casefold()
+    personal = [p for p in {local_part, folded_name, *folded_name.split()} if len(p) >= 3]
+    result = zxcvbn(password, user_inputs=personal, max_length=128)
+
+    lowered = password.casefold()
+    uses_personal = any(m.get("dictionary_name") == "user_inputs" for m in result["sequence"])
+    if uses_personal or any(p in lowered for p in personal):
+        raise FieldError("password", "Don't use your name or email address in your password.")
+    if result["score"] < 2:
+        hint = result["feedback"]["warning"] or "This password is too easy to guess."
+        raise FieldError("password", f"{hint} Add another uncommon word or two.")
+
+
+# --- Signup flow (AUTH-USER-07..10, SEC-POLICY-05/06/07) -----------------------------------
+
+TERMS_VERSION = "2026-11-24"  # bump when the Terms / Privacy Policy text changes
+CODE_TTL = timedelta(minutes=10)  # SEC-POLICY-05
+TICKET_TTL = timedelta(minutes=10)  # SEC-POLICY-05: a confirmed email stays usable 10 min
+ISSUE_INTERVAL = timedelta(seconds=60)  # SEC-POLICY-06
+ISSUE_WINDOW = timedelta(minutes=60)
+ISSUE_MAX_PER_WINDOW = 3
+CODE_MAX_FAILURES = 5  # SEC-POLICY-07: ends the process
+LOCK_FAILURES = 10  # SEC-POLICY-07: this many failures inside LOCK_WINDOW...
+LOCK_WINDOW = timedelta(minutes=10)
+LOCK_DURATION = timedelta(minutes=10)  # ...restrict the email for this long
+SIGNUP_CODE = "signup_code"  # AuthFailure.kind
+
+
+def _hash_code(email: str, code: str) -> str:
+    return _hash_token(f"{email}:{code}")
+
+
+def is_locked(db: Session, email: str, kind: str) -> bool:
+    """True while `email` is restricted after 10 failures of `kind` within 10 min.
+
+    Attempts during the restriction are refused before they are recorded, so they cannot
+    extend it (SEC-POLICY-07).
+    """
+    now = utcnow()
+    times = db.scalars(
+        select(AuthFailure.created_at)
+        .where(AuthFailure.email == email, AuthFailure.kind == kind)
+        .order_by(AuthFailure.created_at.desc())
+        .limit(LOCK_FAILURES)
+    ).all()
+    if len(times) < LOCK_FAILURES:
+        return False
+    newest, oldest = times[0], times[-1]
+    return newest - oldest <= LOCK_WINDOW and now < newest + LOCK_DURATION
+
+
+def issue_signup_code(db: Session, raw_email: str) -> None:
+    """Email a 6-digit registration code. Commits.
+
+    Behaves the same whether or not the email already has an account (AUTH-USER-07): the same
+    rate limit applies and a row is written either way; an existing account just gets a
+    "you already have an account" email instead of a usable code.
+    """
+    email = normalize_email(raw_email)
+    if not is_allowed_email(email):
+        raise FieldError("email", "Use your KAIST email address (@kaist.ac.kr).")
+    now = utcnow()
+    recent = db.scalars(
+        select(SignupCode)
+        .where(SignupCode.email == email, SignupCode.created_at > now - ISSUE_WINDOW)
+        .order_by(SignupCode.id.desc())
+    ).all()
+    too_soon = bool(recent) and recent[0].created_at > now - ISSUE_INTERVAL
+    if too_soon or len(recent) >= ISSUE_MAX_PER_WINDOW:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Please wait before requesting another code."
+        )
+
+    # A resend inside a live process keeps its deadline and its failure count
+    # (SEC-POLICY-05/07) and invalidates the previous code (SEC-POLICY-06).
+    previous = recent[0] if recent else None
+    live = (
+        previous is not None
+        and previous.used_at is None
+        and previous.invalidated_at is None
+        and now < previous.expires_at
+    )
+    if live:
+        previous.invalidated_at = now
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    registered = db.scalar(select(User.id).where(User.email == email)) is not None
+    db.add(
+        SignupCode(
+            email=email,
+            code_hash=_hash_code(email, code),
+            created_at=now,
+            expires_at=previous.expires_at if live else now + CODE_TTL,
+            failed_count=previous.failed_count if live else 0,
+            invalidated_at=now if registered else None,  # never usable for an existing account
+        )
+    )
+    if registered:
+        queue_email(
+            db,
+            to_email=email,
+            subject="[Rentory] You already have an account",
+            body=(
+                "Someone tried to sign up for Rentory with this email address, but it already "
+                f"has an account.\n\nLog in here: {settings.frontend_url}/login\n\n"
+                "If this wasn't you, you can ignore this email.\n"
+            ),
+        )
+    else:
+        queue_email(
+            db,
+            to_email=email,
+            subject="[Rentory] Your sign-up code",
+            body=(
+                f"Your Rentory sign-up code is: {code}\n\n"
+                "It expires in 10 minutes. If you didn't ask for it, you can ignore this email.\n"
+            ),
+        )
+    db.commit()
+
+
+def verify_signup_code(db: Session, raw_email: str, code: str) -> str:
+    """Check an emailed code and return a single-use signup ticket (raw token). Commits."""
+    email = normalize_email(raw_email)
+    if is_locked(db, email, SIGNUP_CODE):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Too many wrong codes. Try again in 10 minutes."
+        )
+    now = utcnow()
+    row = db.scalar(
+        select(SignupCode)
+        .where(SignupCode.email == email)
+        .order_by(SignupCode.id.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    invalid = FieldError("code", "That code is wrong or has expired. Request a new one.")
+    if (
+        row is None
+        or row.used_at is not None
+        or row.invalidated_at is not None
+        or now >= row.expires_at  # expiry excluded (SEC-POLICY-19)
+    ):
+        raise invalid
+    if not secrets.compare_digest(row.code_hash, _hash_code(email, code.strip())):
+        row.failed_count += 1
+        if row.failed_count >= CODE_MAX_FAILURES:
+            row.invalidated_at = now  # the process is over; the user must request a new code
+        db.add(AuthFailure(email=email, kind=SIGNUP_CODE, created_at=now))
+        db.commit()
+        raise invalid
+
+    row.used_at = now
+    ticket = secrets.token_urlsafe(32)
+    db.add(SignupTicket(email=email, token_hash=_hash_token(ticket), expires_at=now + TICKET_TTL))
+    db.commit()
+    return ticket
+
+
+def complete_signup(
+    db: Session,
+    *,
+    ticket: str,
+    name: str,
+    student_id: str,
+    password: str,
+    accept_terms: bool,
+) -> User:
+    """Create the account and its personal org in ONE transaction (AUTH-USER-09). Commits.
+
+    The ticket is consumed only on success, so a user can fix a field and retry within its
+    10 minutes, but it can never create two accounts (AUTH-USER-08).
+    """
+    now = utcnow()
+    t = db.scalar(
+        select(SignupTicket).where(SignupTicket.token_hash == _hash_token(ticket)).with_for_update()
+    )
+    if t is None or t.used_at is not None or now >= t.expires_at:
+        raise FieldError("signup_ticket", "Your sign-up session expired. Please start again.")
+    if not accept_terms:  # client QA #5
+        raise FieldError(
+            "accept_terms", "You need to agree to the Terms of Service and Privacy Policy."
+        )
+    name = clean_name(name)
+    student_id = clean_student_id(student_id)
+    validate_password(password, email=t.email, name=name)
+
+    taken = HTTPException(status.HTTP_409_CONFLICT, "This email already has an account.")
+    if db.scalar(select(User.id).where(User.email == t.email)) is not None:
+        raise taken
+    user = User(
+        email=t.email,
+        name=name,
+        student_id=student_id,
+        password_hash=hash_password(password),
+        terms_version=TERMS_VERSION,
+        terms_accepted_at=now,
+    )
+    db.add(user)
+    try:
+        db.flush()
+        create_personal_org(db, user)
+        t.used_at = now
+        db.commit()
+    except IntegrityError:  # two requests raced for the same email
+        db.rollback()
+        raise taken from None
+    return user

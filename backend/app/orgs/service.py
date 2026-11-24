@@ -39,6 +39,23 @@ def create_personal_org(db: Session, user: User) -> Organization:
     return org
 
 
+_KIND_ORDER = {OrgKind.PERSONAL: 0, OrgKind.GROUP: 1, OrgKind.PROVIDER: 2}
+
+
+def list_my_memberships(db: Session, user_id: int) -> list[tuple[Organization, Role]]:
+    """The user's active orgs with their role: personal first, then groups, then providers,
+    each by name then id. Terminated/pending orgs are left out (AUTH-USER-03, UI-ORG-03).
+    """
+    rows = db.execute(
+        select(Organization, Membership.role)
+        .join(Membership, Membership.organization_id == Organization.id)
+        .where(Membership.user_id == user_id, Organization.status == OrgStatus.ACTIVE)
+    ).all()
+    pairs = [(org, role) for org, role in rows]
+    pairs.sort(key=lambda p: (_KIND_ORDER[p[0].kind], p[0].name.casefold(), p[0].id))
+    return pairs
+
+
 def get_personal_org(db: Session, user_id: int) -> Organization | None:
     return db.scalar(
         select(Organization)

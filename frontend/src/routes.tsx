@@ -1,6 +1,8 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 import AppLayout from './layout/AppLayout'
 import LoginPage from './features/auth/LoginPage'
+import SignupPage from './features/auth/SignupPage'
+import { PrivacyPage, TermsPage } from './features/auth/LegalPages'
 import ProvidersPage from './features/catalog/ProvidersPage'
 import MyReservationsPage from './features/reservations/MyReservationsPage'
 import OrgsPage from './features/orgs/OrgsPage'
@@ -14,6 +16,9 @@ import NotificationsPage from './features/notifications/NotificationsPage'
  */
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  { path: '/signup', element: <SignupPage /> },
+  { path: '/terms', element: <TermsPage /> },
+  { path: '/privacy', element: <PrivacyPage /> },
   {
     element: <AppLayout />,
     children: [

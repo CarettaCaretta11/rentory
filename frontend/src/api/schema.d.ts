@@ -95,6 +95,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Orgs
+         * @description Every active org the current user belongs to, with their role (S1, AUTH-USER-03).
+         *
+         *     Personal org first, then groups, then providers. The client picks the active borrower org
+         *     from the personal/group entries; terminated orgs never appear here.
+         */
+        get: operations["my_orgs_api_v1_orgs_mine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -104,6 +127,32 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * MyOrgOut
+         * @description One of the current user's memberships: the org and the user's role in it.
+         */
+        MyOrgOut: {
+            org: components["schemas"]["OrgOut"];
+            role: components["schemas"]["Role"];
+        };
+        /**
+         * OrgKind
+         * @enum {string}
+         */
+        OrgKind: "personal" | "group" | "provider";
+        /** OrgOut */
+        OrgOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            kind: components["schemas"]["OrgKind"];
+        };
+        /**
+         * Role
+         * @enum {string}
+         */
+        Role: "owner" | "admin" | "editor" | "viewer" | "provider_admin" | "provider_operator";
         /**
          * UserOut
          * @description Never add password_hash, TOTP secrets or session data here (AUTH-USER-06).
@@ -249,6 +298,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_orgs_api_v1_orgs_mine_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyOrgOut"][];
                 };
             };
         };

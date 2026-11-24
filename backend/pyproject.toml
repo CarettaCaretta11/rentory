@@ -34,5 +34,10 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["B008"]  # FastAPI's Depends() in default args is the intended pattern
 
+[tool.ruff.lint.isort]
+# backend/alembic/ (our migrations folder) would otherwise make ruff treat the `alembic`
+# package as first-party and reject every freshly generated migration (I001).
+known-third-party = ["alembic"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class UserOut(BaseModel):
@@ -11,3 +11,28 @@ class UserOut(BaseModel):
     name: str
     student_id: str
     is_platform_admin: bool
+
+
+# Signup (D1). The max_length values only cap the request size; the real rules (and their
+# error messages) live in app/auth/service.py so they come back as 400s naming the field.
+
+
+class SignupCodeIn(BaseModel):
+    email: str = Field(max_length=320)
+
+
+class SignupVerifyIn(BaseModel):
+    email: str = Field(max_length=320)
+    code: str = Field(max_length=32)
+
+
+class SignupTicketOut(BaseModel):
+    signup_ticket: str
+
+
+class SignupCompleteIn(BaseModel):
+    signup_ticket: str = Field(max_length=200)
+    name: str = Field(max_length=200)
+    student_id: str = Field(max_length=200)
+    password: str = Field(max_length=1000)
+    accept_terms: bool = False  # missing or false -> 400 from the service, not a 422

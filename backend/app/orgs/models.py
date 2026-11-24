@@ -1,8 +1,13 @@
 """Organizations and memberships. Owner: Son.
 
-One table for all three kinds (personal / group / provider). Son may split providers into their
-own table if the team prefers (ORG-PROVIDER-01 asks for provider identifiers "separate from"
-borrower organizations); decide at kickoff, before others add foreign keys to it.
+One table for all three kinds (personal / group / provider). DECIDED (Son, Nov 24): providers
+stay in this table, so foreign keys to a provider point at `organizations.id`.
+- Separation (ORG-PROVIDER-01, BR-01) comes from `kind`, which never changes, and from the role
+  checks: require_provider_role only resolves kind=provider, require_org_role only personal/group.
+  A provider id used on a borrower route is a 404 (tested), and one record can never be both
+  (SRS 1.4.4).
+- Provider-only data (counter, calendar, closure days, lending policy versions) goes in its own
+  tables keyed by `organizations.id`, not in new nullable columns here.
 """
 
 from datetime import datetime

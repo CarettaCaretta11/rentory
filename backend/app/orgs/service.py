@@ -5,6 +5,26 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import User
 from app.orgs.models import Membership, Organization, OrgKind, OrgStatus, Role
+from app.orgs.schemas import LendingPolicy
+
+DEFAULT_POLICY_VERSION = 0
+
+
+def get_lending_policy(db: Session, provider_id: int) -> LendingPolicy:
+    """The provider's current lending policy (BR-RES-08). Contract: signature and return type are
+    final; Lull snapshots the result into each new reservation.
+
+    For now every provider gets the BR-RES-08 defaults (version 0, no counter configured). S4
+    replaces the body with the latest saved version, keeping this signature.
+
+    Raises LookupError if `provider_id` is not a provider organization; callers map it to 404.
+    Status (active/public) is NOT checked here: existing transactions of a non-public or
+    terminated provider still need their policy (BR-ORG-01). Check status where it matters.
+    """
+    org = db.get(Organization, provider_id)
+    if org is None or org.kind != OrgKind.PROVIDER:
+        raise LookupError(f"No provider organization with id {provider_id}")
+    return LendingPolicy(provider_id=provider_id, version=DEFAULT_POLICY_VERSION)
 
 
 def create_personal_org(db: Session, user: User) -> Organization:

@@ -8,6 +8,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from zxcvbn import zxcvbn
 
 from app.auth.models import AccountState, User, UserSession
 from app.core.config import settings
@@ -101,3 +102,53 @@ def resolve_session(db: Session, token: str, *, touch: bool = True) -> UserSessi
 def revoke_session(db: Session, sess: UserSession) -> None:
     sess.revoked_at = utcnow()
     db.commit()
+
+
+# --- Signup field validation (BR-ACCOUNT-01, SEC-POLICY-02/03) -----------------------------
+
+
+class FieldError(ValueError):
+    """One input field failed validation. The router turns it into a 400 for that field."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+        self.message = message
+
+
+def clean_name(raw: str) -> str:
+    name = raw.strip()
+    if not 1 <= len(name) <= 30:
+        raise FieldError("name", "Name must be 1 to 30 characters.")
+    return name
+
+
+def clean_student_id(raw: str) -> str:
+    student_id = raw.strip()
+    if not 1 <= len(student_id) <= 20:
+        raise FieldError("student_id", "Student ID must be 1 to 20 characters.")
+    return student_id
+
+
+def validate_password(password: str, *, email: str, name: str) -> None:
+    """Raise FieldError unless the password meets SEC-POLICY-02/03. Also used by D6 and D8.
+
+    No composition rules, no trimming, no case changes: the password is checked as typed.
+    """
+    if not 12 <= len(password) <= 128:  # len() counts Unicode code points
+        raise FieldError("password", "Use 12 to 128 characters.")
+    if password.isdigit():
+        raise FieldError("password", "A password can't be digits only. Add some words.")
+
+    local_part = normalize_email(email).partition("@")[0]
+    folded_name = name.strip().casefold()
+    personal = [p for p in {local_part, folded_name, *folded_name.split()} if len(p) >= 3]
+    result = zxcvbn(password, user_inputs=personal, max_length=128)
+
+    lowered = password.casefold()
+    uses_personal = any(m.get("dictionary_name") == "user_inputs" for m in result["sequence"])
+    if uses_personal or any(p in lowered for p in personal):
+        raise FieldError("password", "Don't use your name or email address in your password.")
+    if result["score"] < 2:
+        hint = result["feedback"]["warning"] or "This password is too easy to guess."
+        raise FieldError("password", f"{hint} Add another uncommon word or two.")

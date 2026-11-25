@@ -68,7 +68,7 @@ def applications_for_review(
     return list_applications_for_review(db, status_filter)
 
 
-# TODO(Son): require Dat's consume_reauth() on approve/reject once it lands (ORG-PROVIDER-03).
+# TODO(Son): require D4
 @admin_router.post("/applications/{application_id}/approve", response_model=ApplicationForReviewOut)
 def approve(application_id: int, user: CurrentUser, db: DbSession) -> OrgApplication:
     application = approve_application(db, user, application_id)

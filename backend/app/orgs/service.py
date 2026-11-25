@@ -1,10 +1,10 @@
 """Organization logic other areas may call. Owner: Son."""
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from app.auth.models import AccountState, User
+from app.auth.models import AccountState, User, UserSession
 from app.core.time import utcnow
 from app.notifications.service import notify
 from app.orgs.models import (
@@ -141,6 +141,20 @@ def _require_pending(application: OrgApplication) -> None:
         )
 
 
+def _revoke_all_sessions(db: Session, user_id: int) -> None:
+    db.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+        .values(revoked_at=utcnow())
+    )
+
+
+def _require_reviewable(application: OrgApplication) -> None:
+    _require_pending(application)
+    if application.applicant.account_state != AccountState.ACTIVE:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The applicant's account is not active.")
+
+
 def cancel_application(db: Session, applicant_id: int, application_id: int) -> OrgApplication:
     application = _lock_application(db, application_id)
     if application.applicant_id != applicant_id:
@@ -158,9 +172,7 @@ def approve_application(db: Session, reviewer: User, application_id: int) -> Org
     application = _lock_application(db, application_id)
     if application.status == ApplicationStatus.APPROVED:
         return application
-    _require_pending(application)
-    if application.applicant.account_state != AccountState.ACTIVE:
-        raise HTTPException(status.HTTP_409_CONFLICT, "The applicant's account is not active.")
+    _require_reviewable(application)
 
     org = Organization(
         kind=application.kind,
@@ -178,6 +190,8 @@ def approve_application(db: Session, reviewer: User, application_id: int) -> Org
             role=FOUNDER_ROLE[application.kind],
         )
     )
+    if application.kind == OrgKind.PROVIDER:  # new Provider role needs a fresh login
+        _revoke_all_sessions(db, application.applicant_id)
     application.status = ApplicationStatus.APPROVED
     application.organization_id = org.id
     application.reviewed_by_id = reviewer.id
@@ -199,7 +213,7 @@ def reject_application(
     application = _lock_application(db, application_id)
     if application.status == ApplicationStatus.REJECTED:
         return application
-    _require_pending(application)
+    _require_reviewable(application)
     application.status = ApplicationStatus.REJECTED
     application.rejection_reason = reason
     application.reviewed_by_id = reviewer.id
@@ -213,3 +227,15 @@ def reject_application(
         link="/orgs",
     )
     return application
+
+
+def cancel_pending_applications(db: Session, applicant_id: int) -> None:
+    """For account withdrawal (AUTH-USER-17). Does not commit."""
+    db.execute(
+        update(OrgApplication)
+        .where(
+            OrgApplication.applicant_id == applicant_id,
+            OrgApplication.status == ApplicationStatus.PENDING,
+        )
+        .values(status=ApplicationStatus.CANCELLED, cancelled_at=utcnow())
+    )

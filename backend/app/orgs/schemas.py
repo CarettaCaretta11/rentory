@@ -1,10 +1,22 @@
 """Request/response shapes and shared value objects for organizations. Owner: Son."""
 
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from app.orgs.models import OrgKind, Role
+from app.orgs.models import ApplicationStatus, OrgKind, Role
+
+
+def _trimmed_text(max_length: int):
+    return Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)
+    ]
+
+
+OrgName = _trimmed_text(50)
+OrgDescription = _trimmed_text(1000)
+ReviewReason = _trimmed_text(500)
 
 
 class OrgOut(BaseModel):
@@ -20,6 +32,42 @@ class MyOrgOut(BaseModel):
 
     org: OrgOut
     role: Role
+
+
+class ApplicationIn(BaseModel):
+    kind: Literal[OrgKind.GROUP, OrgKind.PROVIDER]
+    name: OrgName
+    description: OrgDescription
+
+
+class ApplicationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: OrgKind
+    name: str
+    description: str
+    status: ApplicationStatus
+    rejection_reason: str | None
+    organization_id: int | None
+    created_at: datetime
+    reviewed_at: datetime | None
+
+
+class ApplicantOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    email: str
+
+
+class ApplicationForReviewOut(ApplicationOut):
+    applicant: ApplicantOut
+
+
+class RejectApplicationIn(BaseModel):
+    reason: ReviewReason
 
 
 # BR-RES-08 / BR-RES-01 / BR-RES-02 / BR-LOAN-02 / BR-RES-03 / BR-RES-04 defaults.

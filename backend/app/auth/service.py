@@ -7,7 +7,7 @@ from datetime import timedelta
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from zxcvbn import zxcvbn
@@ -66,13 +66,32 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+MAX_SESSIONS = 5  # per account (SEC-POLICY-13)
+
+
 def create_session(db: Session, user: User) -> str:
     """Create a session and return the RAW token (goes into the cookie, never into the DB).
 
-    TODO(Dat): enforce max 5 concurrent sessions per account; evict the one with the oldest
-    last activity (tie: oldest creation) - SEC-POLICY-13 / AUTH-SESSION-05.
+    At most MAX_SESSIONS live sessions per account: a login over the limit ends the session
+    with the oldest last activity, then the oldest creation (SEC-POLICY-13, AUTH-SESSION-05).
     """
     now = utcnow()
+    # Lock the user row so two logins at the same moment cannot both keep 5 other sessions.
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    idle = timedelta(minutes=settings.session_idle_minutes)
+    live = db.scalars(
+        select(UserSession)
+        .where(
+            UserSession.user_id == user.id,
+            UserSession.revoked_at.is_(None),
+            UserSession.expires_at > now,
+            UserSession.last_active_at > now - idle,
+        )
+        .order_by(UserSession.last_active_at, UserSession.created_at, UserSession.id)
+    ).all()
+    for oldest in live[: max(0, len(live) - MAX_SESSIONS + 1)]:
+        oldest.revoked_at = now
+
     token = secrets.token_urlsafe(32)
     db.add(
         UserSession(
@@ -113,6 +132,95 @@ def resolve_session(db: Session, token: str, *, touch: bool = True) -> UserSessi
 def revoke_session(db: Session, sess: UserSession) -> None:
     sess.revoked_at = utcnow()
     db.commit()
+
+
+# --- Login (AUTH-SESSION-02/03, SEC-POLICY-11) ---------------------------------------------
+
+PASSWORD = "password"  # AuthFailure.kind: one wrong password (login now, re-auth in D4)
+PASSWORD_LOCK = "password_lock"  # AuthFailure.kind: marks the start of a 60 s restriction
+PASSWORD_WINDOW = timedelta(minutes=15)
+PASSWORD_MAX_FAILURES = 5
+PASSWORD_LOCK_DURATION = timedelta(seconds=60)
+# Verified when the email has no account, so both cases take the same time to answer.
+_DUMMY_HASH = _hasher.hash("no account has this password")
+
+
+def check_password_limited(db: Session, email: str, user: User | None, password: str) -> bool:
+    """Verify a password under the SEC-POLICY-11 limit. Shared by login and re-auth (D4).
+
+    Wrong passwords are counted per email over 15 min, whether or not the email has an
+    account. The 5th one starts a 60 s restriction; requests during it get a 429 before
+    anything is checked or recorded, so they cannot extend it. Once it ends, that batch no
+    longer counts. Commits when it records a failure.
+    """
+    now = utcnow()
+    mine = AuthFailure.email == email
+    last_lock = db.scalar(
+        select(func.max(AuthFailure.created_at)).where(mine, AuthFailure.kind == PASSWORD_LOCK)
+    )
+    if last_lock is not None and now < last_lock + PASSWORD_LOCK_DURATION:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed attempts. Try again in a minute."
+        )
+
+    stored = user.password_hash if user is not None else None
+    if verify_password(stored or _DUMMY_HASH, password) and stored is not None:
+        return True
+
+    since = now - PASSWORD_WINDOW
+    if last_lock is not None:
+        since = max(since, last_lock)  # failures before the last restriction are excluded
+    earlier = db.scalar(
+        select(func.count())
+        .select_from(AuthFailure)
+        .where(mine, AuthFailure.kind == PASSWORD, AuthFailure.created_at > since)
+    )
+    db.add(AuthFailure(email=email, kind=PASSWORD, created_at=now))
+    if earlier + 1 >= PASSWORD_MAX_FAILURES:
+        db.add(AuthFailure(email=email, kind=PASSWORD_LOCK, created_at=now))
+        if user is not None:  # AUTH-NOTICE-03: tell the owner about the restriction
+            queue_email(
+                db,
+                to_email=email,
+                subject="[Rentory] Too many failed login attempts",
+                body=(
+                    "Someone entered a wrong password for your Rentory account 5 times, so "
+                    "password checks for it are paused for 60 seconds.\n\n"
+                    "Sessions that are already logged in keep working. If this wasn't you, "
+                    "you don't need to do anything.\n"
+                ),
+            )
+    db.commit()
+    return False
+
+
+def clear_password_failures(db: Session, email: str) -> None:
+    """A full successful login or re-auth resets the count (SEC-POLICY-11). Does not commit."""
+    db.execute(
+        delete(AuthFailure).where(
+            AuthFailure.email == email, AuthFailure.kind.in_([PASSWORD, PASSWORD_LOCK])
+        )
+    )
+
+
+def log_in(db: Session, raw_email: str, password: str) -> User:
+    """Check email + password and return the user. The router then creates the session.
+
+    Unknown email, wrong password and an account that is not active all get the same 401,
+    so the answer never reveals whether an email is registered. Commits.
+    """
+    wrong = HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password.")
+    email = normalize_email(raw_email)
+    if len(email) > 254:  # longer than any stored email, and than auth_failures.email
+        raise wrong
+    user = db.scalar(select(User).where(User.email == email))
+    if user is not None and user.account_state != AccountState.ACTIVE:
+        user = None  # TODO(Dat, D9): withdrawal-pending users log in to a restricted state
+    if not check_password_limited(db, email, user, password):
+        raise wrong
+    clear_password_failures(db, email)
+    db.commit()
+    return user
 
 
 # --- Signup field validation (BR-ACCOUNT-01, SEC-POLICY-02/03) -----------------------------

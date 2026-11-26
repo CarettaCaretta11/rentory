@@ -13,6 +13,11 @@ class UserOut(BaseModel):
     is_platform_admin: bool
 
 
+class LoginIn(BaseModel):
+    email: str = Field(max_length=320)
+    password: str = Field(max_length=1000)
+
+
 # Signup (D1). The max_length values only cap the request size; the real rules (and their
 # error messages) live in app/auth/service.py so they come back as 400s naming the field.
 

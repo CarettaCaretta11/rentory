@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.auth.deps import CurrentSession, CurrentUser
 from app.auth.models import User
 from app.auth.schemas import (
+    LoginIn,
     SignupCodeIn,
     SignupCompleteIn,
     SignupTicketOut,
@@ -22,6 +23,7 @@ from app.auth.service import (
     complete_signup,
     create_session,
     issue_signup_code,
+    log_in,
     revoke_session,
     verify_signup_code,
 )
@@ -51,6 +53,15 @@ def set_session_cookie(response: Response, token: str) -> None:
 
 @router.get("/me", response_model=UserOut)
 def me(user: CurrentUser) -> User:
+    return user
+
+
+@router.post("/login", response_model=UserOut)
+def login(body: LoginIn, db: DbSession, response: Response) -> User:
+    """Email + password. 401 with one generic message for any wrong input, 429 while the
+    email is restricted after 5 failures (SEC-POLICY-11)."""
+    user = log_in(db, body.email, body.password)
+    set_session_cookie(response, create_session(db, user))
     return user
 
 

@@ -1,4 +1,4 @@
-"""Demo data: `python -m app.seed`. Safe to run twice (skips if data exists).
+"""Demo data: `python -m app.seed`. Safe to run twice: each part skips if its data exists.
 
 Everyone: add your own demo rows (items, reservations...) in a function below and call it
 from main(), so the whole team and the Dec 7 demo share one realistic dataset.
@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import User
 from app.auth.service import hash_password
+from app.catalog.models import Asset, Category, ItemType, LendingTarget
 from app.core.db import SessionLocal
 from app.orgs.models import Membership, Organization, OrgKind, OrgStatus, Role
 from app.orgs.service import create_personal_org
@@ -65,16 +66,85 @@ def seed_core(db: Session) -> None:
     )
 
 
+# Clubs Union catalog: (category, name, prefix, how many units, description, precautions)
+DEMO_CATALOG = [
+    ("Furniture", "Folding chair", "CHAIR", 8, "Steel folding chair, seats one adult.", None),
+    (
+        "Furniture",
+        "Folding table",
+        "TABLE",
+        3,
+        "180 x 75 cm table, seats six.",
+        "Carry with two people.",
+    ),
+    (
+        "Outdoor",
+        "Camping tent",
+        "TENT",
+        4,
+        "4-person dome tent with rain fly and pegs.",
+        "Dry it completely before returning.",
+    ),
+    (
+        "Audio",
+        "Bluetooth speaker",
+        "SPK",
+        2,
+        "Portable speaker, about 8 h battery.",
+        "Return it charged.",
+    ),
+]
+
+
+def seed_catalog(db: Session) -> None:
+    """Public item types with Normal assets so reservations can be tried right away.
+
+    TODO(Son, S4): once the counter is a saved setting, give the Clubs Union a counter here
+    (e.g. "Student Union Building, Room 101"); without one it can't take reservations (BR-RES-02).
+    """
+    clubs = db.scalar(select(Organization).where(Organization.name == "KAIST Clubs Union"))
+    if clubs is None:
+        return
+    categories: dict[str, Category] = {}
+    for cat_name, name, prefix, count, description, precautions in DEMO_CATALOG:
+        if cat_name not in categories:
+            categories[cat_name] = Category(provider_id=clubs.id, name=cat_name)
+            db.add(categories[cat_name])
+            db.flush()
+        item = ItemType(
+            provider_id=clubs.id,
+            category_id=categories[cat_name].id,
+            name=name,
+            description=description,
+            precautions=precautions,
+            lending_target=LendingTarget.BOTH,
+            is_public=True,
+        )
+        db.add(item)
+        db.flush()
+        db.add_all(
+            Asset(provider_id=clubs.id, item_type_id=item.id, asset_number=f"{prefix}-{i:03d}")
+            for i in range(1, count + 1)
+        )
+
+
 def main() -> None:
     with SessionLocal() as db:
-        if db.scalar(select(User.id).limit(1)) is not None:
-            print("Seed skipped: database already has users.")
-            return
-        seed_core(db)
-        # seed_catalog(db)       # Lull
+        if db.scalar(select(User.id).limit(1)) is None:
+            seed_core(db)
+            db.flush()
+            print("Seeded users and organizations. Password for every account:", DEV_PASSWORD)
+        else:
+            print("Users already exist: skipped.")
+
+        if db.scalar(select(ItemType.id).limit(1)) is None:
+            seed_catalog(db)
+            print("Seeded the Clubs Union catalog (4 item types, 17 units).")
+        else:
+            print("Catalog already exists: skipped.")
+
         # seed_reservations(db)  # Lull / Minh
         db.commit()
-        print("Seeded demo data. Password for every account:", DEV_PASSWORD)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Catalog item type operations. Owner: Lull."""
+"""Catalog item type and asset operations. Owner: Lull."""
 
 from collections import defaultdict
 
@@ -6,7 +6,16 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.catalog.models import Asset, AssetOperatingStatus, Category, ItemType, ItemTypeTag, Tag
+from app.auth.models import User
+from app.catalog.models import (
+    Asset,
+    AssetOperatingStatus,
+    AssetStatusHistory,
+    Category,
+    ItemType,
+    ItemTypeTag,
+    Tag,
+)
 from app.catalog.schemas import (
     CategoryOut,
     ItemTypeCreate,
@@ -24,6 +33,38 @@ class CatalogNotFound(LookupError):
 
 class CatalogConflict(Exception):
     """A catalog uniqueness or relational constraint conflict occurred."""
+
+
+def set_asset_status(
+    db: Session, asset: Asset, status: AssetOperatingStatus, reason: str, actor: User
+) -> Asset:
+    """Stage an operating status change and its audit row in the caller's transaction.
+
+    The asset must be persisted and attached to db, and the actor must have a persisted
+    user ID. The caller authorizes the operation and flushes or commits, handling any
+    stale write and rollback. For reactivation, repair completion, or loss recovery,
+    the caller must verify the physical condition and record it in the reason.
+    """
+    reason = reason.strip()
+    if not 1 <= len(reason) <= 1000:
+        raise ValueError("Status change reason must be 1 to 1000 characters")
+
+    status = AssetOperatingStatus(status)
+    previous = asset.operating_status
+    if previous == status:
+        return asset
+
+    db.add(
+        AssetStatusHistory(
+            asset_id=asset.id,
+            before_status=previous,
+            after_status=status,
+            actor_id=actor.id,
+            reason=reason,
+        )
+    )
+    asset.operating_status = status
+    return asset
 
 
 def _commit_change(db: Session) -> None:

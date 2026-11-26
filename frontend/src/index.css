@@ -126,3 +126,67 @@ button {
   border: none;
   background: none;
 }
+.form {
+  display: grid;
+  gap: 12px;
+}
+.form label {
+  display: grid;
+  gap: 4px;
+}
+.form input,
+.form select,
+.form textarea {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid #d0d0d5;
+  border-radius: 6px;
+}
+.form [aria-invalid='true'] {
+  border-color: #c5221f;
+}
+.form button[type='submit'] {
+  justify-self: start;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.tab {
+  padding: 4px 12px;
+  border: 1px solid #d0d0d5;
+  border-radius: 999px;
+  background: #fff;
+  text-transform: capitalize;
+}
+.tab.active {
+  background: #1d1d1f;
+  color: #fff;
+}
+.status-approved {
+  background: #e6f4ea;
+}
+.status-rejected {
+  background: #fce8e6;
+}
+.status-cancelled {
+  background: #eee;
+}
+.form h2,
+.form p {
+  margin: 0;
+}
+.list .actions button {
+  width: auto;
+  padding: 6px 14px;
+}
+.list .actions button.link {
+  padding: 0;
+  border: none;
+}

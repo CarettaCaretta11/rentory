@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import AppLayout from './layout/AppLayout'
 import LoginPage from './features/auth/LoginPage'
 import ProvidersPage from './features/catalog/ProvidersPage'
+import ItemTypeManagementPage from './features/catalog/ItemTypeManagementPage'
 import MyReservationsPage from './features/reservations/MyReservationsPage'
 import OrgsPage from './features/orgs/OrgsPage'
 import AdminPage from './features/orgs/AdminPage'
@@ -19,6 +20,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/providers" replace /> },
       { path: 'providers', element: <ProvidersPage /> },
+      { path: 'catalog/manage', element: <ItemTypeManagementPage /> },
       { path: 'reservations', element: <MyReservationsPage /> },
       { path: 'orgs', element: <OrgsPage /> },
       { path: 'admin', element: <AdminPage /> },

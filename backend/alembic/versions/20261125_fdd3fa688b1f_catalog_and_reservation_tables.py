@@ -1,7 +1,7 @@
 """catalog and reservation tables
 
 Revision ID: fdd3fa688b1f
-Revises: 7563fe34d6e9
+Revises: f7851d8d79d6
 Create Date: 2026-11-25 07:43:34.020294
 """
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "fdd3fa688b1f"
-down_revision: str | None = "7563fe34d6e9"
+down_revision: str | None = "f7851d8d79d6"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -18,6 +18,7 @@ class LoanEventKind(StrEnum):
     APPROVED = "approved"
     REJECTED = "rejected"
     CANCELLED = "cancelled"
+    PICKED_UP = "picked_up"
 
 
 class LoanEvent(Base):

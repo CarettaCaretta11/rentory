@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.core.db import DbSession
 from app.core.time import utcnow
 from app.loans import service
-from app.loans.schemas import RejectIn, ReservationForOperator
+from app.loans.schemas import PickupIn, PickupView, RejectIn, ReservationForOperator
 from app.loans.state import TransactionStatus
 from app.orgs.deps import require_provider_role
 from app.orgs.models import Membership
@@ -59,3 +59,21 @@ def reject(
     service.reject(db, r, op.user_id, body.reason, utcnow())
     db.commit()
     return r
+
+
+@router.get("/providers/{provider_id}/reservations/{reservation_id}/pickup")
+def pickup_check(provider_id: int, reservation_id: int, op: Operator, db: DbSession) -> PickupView:
+    """The counter screen: window, assigned units with warnings, swap units, who may receive."""
+    r = service.get_for_provider(db, provider_id, reservation_id)
+    return service.pickup_view(db, r, utcnow())
+
+
+@router.post("/providers/{provider_id}/reservations/{reservation_id}/pickup")
+def pickup(
+    provider_id: int, reservation_id: int, body: PickupIn, op: Operator, db: DbSession
+) -> PickupView:
+    r = service.get_for_provider(db, provider_id, reservation_id)
+    now = utcnow()
+    service.hand_over(db, r, op.user_id, body.recipient_id, body.asset_ids, body.comment, now)
+    db.commit()
+    return service.pickup_view(db, r, now)

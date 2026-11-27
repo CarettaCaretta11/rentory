@@ -764,6 +764,9 @@ button {
   display: grid;
   gap: 4px;
 }
+.asset-editor-fields #asset-inspection-error {
+  display: block;
+}
 .asset-editor-fields summary {
   cursor: pointer;
 }

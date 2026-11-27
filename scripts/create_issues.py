@@ -17,10 +17,10 @@ from datetime import date
 from pathlib import Path
 
 GITHUB_HANDLES = {  # person -> GitHub username (no @)
-    "dat": "",
-    "son": "",
-    "lull": "",
-    "minh": "",
+    "dat": "Bidoc",
+    "son": "Casheeew",
+    "lull": "PatcharakanI",
+    "minh": "NguyenQuangMinhJAW",
 }
 AREA_LABEL = {"dat": "area:auth", "son": "area:orgs", "lull": "area:catalog", "minh": "area:loans"}
 MILESTONES = [  # (title, due date, includes issues due on or before this date)

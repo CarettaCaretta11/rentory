@@ -237,6 +237,8 @@ def test_versioned_edits_retire_and_reactivate_with_history(client, db, inventor
         ("normal", "retired", actor.id, "Broken frame"),
     ]
     assert all(entry["changed_at"] for entry in history["items"])
+    assert all(entry["actor_name"] == actor.name for entry in history["items"])
+    assert all("email" not in entry and "student_id" not in entry for entry in history["items"])
 
 
 def test_inventory_counts_include_empty_types_and_separate_loan_progress(client, db, inventory):

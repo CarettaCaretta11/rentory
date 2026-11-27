@@ -535,15 +535,26 @@ def list_asset_history(
     _scoped_asset(db, provider_id, asset_id)
     scope = AssetStatusHistory.asset_id == asset_id
     total = db.scalar(select(func.count()).select_from(AssetStatusHistory).where(scope))
-    rows = db.scalars(
-        select(AssetStatusHistory)
+    rows = db.execute(
+        select(AssetStatusHistory, User.name)
+        .outerjoin(User, User.id == AssetStatusHistory.actor_id)
         .where(scope)
         .order_by(AssetStatusHistory.changed_at.desc(), AssetStatusHistory.id.desc())
         .offset((page - 1) * PAGE_SIZE)
         .limit(PAGE_SIZE)
     )
     return CatalogPage[AssetHistoryOut](
-        items=[AssetHistoryOut.model_validate(row) for row in rows],
+        items=[
+            AssetHistoryOut(
+                before_status=entry.before_status,
+                after_status=entry.after_status,
+                actor_id=entry.actor_id,
+                actor_name=name.strip() or None if name else None,
+                changed_at=entry.changed_at,
+                reason=entry.reason,
+            )
+            for entry, name in rows
+        ],
         page=page,
         page_size=PAGE_SIZE,
         total=total or 0,

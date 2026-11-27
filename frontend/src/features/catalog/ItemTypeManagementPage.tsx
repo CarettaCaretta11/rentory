@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { useActiveOrg } from '../orgs'
+import AssetInventoryPanel from './AssetInventoryPanel'
+import CatalogNamePicker from './CatalogNamePicker'
+import { CharacterCount, FieldError, RequiredMark, AutoTextarea } from './CatalogFormFields'
 
 type ItemType = components['schemas']['ItemTypeOut']
 type ItemTypePageResult = components['schemas']['ItemTypePage']
@@ -30,7 +33,12 @@ const emptyValues: ItemTypeValues = {
 
 type ItemField = keyof ItemTypeValues
 type ItemErrors = { fields: Partial<Record<ItemField, string>>; general: string }
-type CatalogTab = 'item-types' | 'categories' | 'tags'
+type CatalogTab = 'item-types' | 'inventory' | 'categories-tags'
+const catalogSections = [
+  ['item-types', 'Items'],
+  ['inventory', 'Inventory'],
+  ['categories-tags', 'Categories & tags'],
+] as const satisfies ReadonlyArray<readonly [CatalogTab, string]>
 type CatalogModal = { kind: 'item'; editing: boolean } | { kind: 'category' } | { kind: 'tag' }
 
 const itemFieldLabels: Record<ItemField, string> = {
@@ -118,9 +126,8 @@ export default function ItemTypeManagementPage() {
   const [tab, setTab] = useState<CatalogTab>('item-types')
   const [modal, setModal] = useState<CatalogModal | null>(null)
   const [originalValues, setOriginalValues] = useState<ItemTypeValues>(emptyValues)
+  const [pickerReset, setPickerReset] = useState(0)
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const descriptionRef = useRef<HTMLTextAreaElement>(null)
-  const precautionsRef = useRef<HTMLTextAreaElement>(null)
   const queryClient = useQueryClient()
   const activeProviderId = providerId || providerMemberships[0]?.org.id || 0
   const root = ['provider', activeProviderId, 'catalog'] as const
@@ -145,21 +152,12 @@ export default function ItemTypeManagementPage() {
     enabled: activeProviderId > 0,
   })
   const defaultCategoryId = categories.data?.[0]?.id ?? ''
-  const selectedCategoryId = values.category_id || (!selectedId ? defaultCategoryId : '')
 
   useEffect(() => {
     const dialog = dialogRef.current
     if (modal && dialog && !dialog.open) dialog.showModal()
     if (!modal && dialog?.open) dialog.close()
   }, [modal])
-
-  useLayoutEffect(() => {
-    for (const textarea of [descriptionRef.current, precautionsRef.current]) {
-      if (!textarea) continue
-      textarea.style.height = 'auto'
-      textarea.style.height = `${textarea.scrollHeight}px`
-    }
-  }, [values.description, values.precautions, modal])
 
   const refreshCatalog = () => queryClient.invalidateQueries({ queryKey: root })
   const saveItemType = useMutation({
@@ -220,6 +218,32 @@ export default function ItemTypeManagementPage() {
           formErrors(reason, []).general,
       ),
   })
+  const createInlineName = useMutation({
+    mutationFn: ({ kind, name }: { kind: 'category' | 'tag'; name: string }) =>
+      api.post<Category | Tag>(
+        `/providers/${activeProviderId}/${kind === 'category' ? 'categories' : 'tags'}`,
+        { name },
+      ),
+    onMutate: ({ kind }) =>
+      queryClient.cancelQueries({
+        queryKey: [...root, kind === 'category' ? 'categories' : 'tags'],
+      }),
+    onSuccess: (created, { kind }) => {
+      const key = [...root, kind === 'category' ? 'categories' : 'tags']
+      queryClient.setQueryData<(Category | Tag)[]>(key, (previous) =>
+        [...(previous ?? []).filter(({ id }) => id !== created.id), created].sort((a, b) =>
+          a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+        ),
+      )
+    },
+    onError: async (error, { kind }) => {
+      if (error instanceof ApiError && error.status === 409) {
+        await queryClient.invalidateQueries({
+          queryKey: [...root, kind === 'category' ? 'categories' : 'tags'],
+        })
+      }
+    },
+  })
 
   function chooseItem(item: ItemType) {
     setSelectedId(item.id)
@@ -255,7 +279,13 @@ export default function ItemTypeManagementPage() {
   }
 
   function closeModal() {
-    if (saveItemType.isPending || createCategory.isPending || createTag.isPending) return
+    if (
+      saveItemType.isPending ||
+      createCategory.isPending ||
+      createTag.isPending ||
+      createInlineName.isPending
+    )
+      return
     setModal(null)
     setSelectedId(null)
     setValues({ ...emptyValues, category_id: defaultCategoryId })
@@ -268,12 +298,13 @@ export default function ItemTypeManagementPage() {
 
   function submitItemType(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (saveItemType.isPending || createInlineName.isPending) return
     const fields: Partial<Record<ItemField, string>> = {}
     if (!values.name.trim()) fields.name = 'Item name is required and cannot be blank.'
     if (!values.description.trim()) {
       fields.description = 'Description is required and cannot be blank.'
     }
-    const categoryId = values.category_id || defaultCategoryId
+    const categoryId = values.category_id
     if (categoryId === '') fields.category_id = 'Choose a category.'
     if (Object.keys(fields).length) {
       setItemErrors({ fields, general: '' })
@@ -284,9 +315,9 @@ export default function ItemTypeManagementPage() {
   }
 
   function resetItemForm() {
-    if (modal?.kind === 'item' && modal.editing) setValues(originalValues)
-    else setValues({ ...emptyValues, category_id: defaultCategoryId })
+    setValues(originalValues)
     setItemErrors({ fields: {}, general: '' })
+    setPickerReset((value) => value + 1)
   }
 
   function submitCategory(event: FormEvent<HTMLFormElement>) {
@@ -313,7 +344,7 @@ export default function ItemTypeManagementPage() {
   if (providerMemberships.length === 0) {
     return (
       <section>
-        <h1>Item type management</h1>
+        <h1>Manage catalog</h1>
         <p className="muted">You need an active provider membership to manage catalog items.</p>
       </section>
     )
@@ -325,12 +356,16 @@ export default function ItemTypeManagementPage() {
   )
 
   const editingItem = itemTypes.data?.items.find((item) => item.id === selectedId)
-  const submitting = saveItemType.isPending || createCategory.isPending || createTag.isPending
+  const submitting =
+    saveItemType.isPending ||
+    createCategory.isPending ||
+    createTag.isPending ||
+    createInlineName.isPending
   const modalTitle =
     modal?.kind === 'item'
       ? modal.editing
-        ? 'Edit item type'
-        : 'New item type'
+        ? 'Edit item'
+        : 'Add item'
       : modal?.kind === 'category'
         ? 'New category'
         : 'New tag'
@@ -340,7 +375,7 @@ export default function ItemTypeManagementPage() {
       <div className="catalog-heading">
         <div>
           <h1>Catalog management</h1>
-          <p className="muted">Manage item types and provider-owned categories and tags.</p>
+          <p className="muted">Manage items, inventory, categories and tags.</p>
         </div>
         <label className="provider-select">
           <span>Provider</span>
@@ -366,191 +401,166 @@ export default function ItemTypeManagementPage() {
         </label>
       </div>
 
-      <div className="catalog-tabs" role="tablist" aria-label="Catalog sections">
-        {(
-          [
-            ['item-types', 'Item types'],
-            ['categories', 'Categories'],
-            ['tags', 'Tags'],
-          ] as const
-        ).map(([id, label], index, tabs) => (
-          <button
-            key={id}
-            id={`catalog-tab-${id}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            aria-controls={`catalog-panel-${id}`}
-            tabIndex={tab === id ? 0 : -1}
-            onKeyDown={(event) => {
-              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-              event.preventDefault()
-              const nextIndex =
-                event.key === 'Home'
-                  ? 0
-                  : event.key === 'End'
-                    ? tabs.length - 1
-                    : (index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length
-              const nextTab = tabs[nextIndex][0]
-              setTab(nextTab)
-              document.getElementById(`catalog-tab-${nextTab}`)?.focus()
-            }}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <div className="catalog-workspace">
+        <label className="catalog-section-menu">
+          <span>Catalog section</span>
+          <select value={tab} onChange={(event) => setTab(event.target.value as CatalogTab)}>
+            {catalogSections.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div
+          className="catalog-tabs"
+          role="tablist"
+          aria-label="Catalog sections"
+          aria-orientation="vertical"
+        >
+          {catalogSections.map(([id, label], index) => (
+            <button
+              key={id}
+              id={`catalog-tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              aria-controls={tab === id ? `catalog-panel-${id}` : undefined}
+              tabIndex={tab === id ? 0 : -1}
+              onKeyDown={(event) => {
+                if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+                event.preventDefault()
+                const nextIndex =
+                  event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? catalogSections.length - 1
+                      : (index + (event.key === 'ArrowDown' ? 1 : catalogSections.length - 1)) %
+                        catalogSections.length
+                const nextTab = catalogSections[nextIndex][0]
+                setTab(nextTab)
+                document.getElementById(`catalog-tab-${nextTab}`)?.focus()
+              }}
+              onClick={() => setTab(id)}
+            >
+              <CatalogSectionIcon section={id} />
+              {label}
+            </button>
+          ))}
+        </div>
 
-      <section
-        id={`catalog-panel-${tab}`}
-        role="tabpanel"
-        aria-labelledby={`catalog-tab-${tab}`}
-        className="card catalog-panel"
-      >
-        {tab === 'item-types' && (
-          <>
-            <div className="catalog-heading">
-              <h2>Item types</h2>
-              <button className="primary-button" type="button" onClick={openNewItem}>
-                <PlusIcon />
-                New item type
-              </button>
-            </div>
-            {itemTypes.isPending && <p>Loading item types…</p>}
-            {itemTypes.isError && (
-              <p className="error" role="alert">
-                {errorMessage(itemTypes.error)}
-              </p>
-            )}
-            <div className="catalog-table-wrap">
-              <table className="catalog-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Item type</th>
-                    <th scope="col" title="Counts assets in normal operating condition">
-                      Quantity
-                    </th>
-                    <th scope="col">Visibility</th>
-                    <th scope="col">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(itemTypes.data?.items ?? []).map((item) => (
-                    <tr key={item.id}>
-                      <td className="catalog-item-name">{item.name}</td>
-                      <td className="catalog-quantity">{item.normal_quantity}</td>
-                      <td>
-                        <span
-                          className={`visibility-badge ${item.is_public ? 'is-public' : 'is-private'}`}
-                        >
-                          {item.is_public ? 'Public' : 'Private'}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => chooseItem(item)}
-                          aria-label={`Edit ${item.name}`}
-                        >
-                          Edit
-                        </button>
-                      </td>
+        <section
+          id={`catalog-panel-${tab}`}
+          role="tabpanel"
+          aria-label={catalogSections.find(([id]) => id === tab)?.[1]}
+          className={tab === 'categories-tags' ? 'catalog-panel' : 'card catalog-panel'}
+        >
+          {tab === 'item-types' && (
+            <>
+              <div className="catalog-heading">
+                <h2>Items</h2>
+                <button className="primary-button" type="button" onClick={openNewItem}>
+                  <PlusIcon />
+                  Add item
+                </button>
+              </div>
+              {itemTypes.isPending && <p>Loading items…</p>}
+              {itemTypes.isError && (
+                <p className="error" role="alert">
+                  {errorMessage(itemTypes.error)}
+                </p>
+              )}
+              <div className="catalog-table-wrap">
+                <table className="catalog-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Item</th>
+                      <th scope="col" title="Counts assets in normal operating condition">
+                        Normal units
+                      </th>
+                      <th scope="col">Visibility</th>
+                      <th scope="col">
+                        <span className="sr-only">Actions</span>
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {!itemTypes.isPending && !itemTypes.isError && !itemTypes.data?.items.length && (
-              <p className="muted">No item types yet.</p>
-            )}
-            <div className="catalog-pagination">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((current) => current - 1)}
-              >
-                Previous
-              </button>
-              <span>
-                Page {page} of {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((current) => current + 1)}
-              >
-                Next
-              </button>
-            </div>
-          </>
-        )}
-        {tab === 'categories' && (
-          <>
-            <div className="catalog-heading">
-              <h2>Categories</h2>
-              <button className="primary-button" type="button" onClick={openNewCategory}>
-                <PlusIcon />
-                New category
-              </button>
-            </div>
-            <p className="catalog-count">{categories.data?.length ?? 0} categories</p>
-            {categories.isError && (
-              <p className="error" role="alert">
-                {errorMessage(categories.error)}
-              </p>
-            )}
-            {categories.data?.length ? (
-              <ul className="category-list">
-                {categories.data.map((category) => (
-                  <li key={category.id}>
-                    <FolderIcon />
-                    <span>{category.name}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="catalog-empty">
-                No categories yet. Create a category to organize item types.
-              </p>
-            )}
-          </>
-        )}
-        {tab === 'tags' && (
-          <>
-            <div className="catalog-heading">
-              <h2>Tags</h2>
-              <button className="primary-button" type="button" onClick={openNewTag}>
-                <PlusIcon />
-                New tag
-              </button>
-            </div>
-            <p className="catalog-count">{tags.data?.length ?? 0} tags</p>
-            {tags.isError && (
-              <p className="error" role="alert">
-                {errorMessage(tags.error)}
-              </p>
-            )}
-            {tags.data?.length ? (
-              <ul className="tag-list">
-                {tags.data.map((tag) => (
-                  <li key={tag.id}>
-                    <TagIcon />
-                    <span>{tag.name}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="catalog-empty">
-                No tags yet. Create a tag to make item types easier to find.
-              </p>
-            )}
-          </>
-        )}
-      </section>
+                  </thead>
+                  <tbody>
+                    {(itemTypes.data?.items ?? []).map((item) => (
+                      <tr key={item.id}>
+                        <td className="catalog-item-name">{item.name}</td>
+                        <td className="catalog-quantity">{item.normal_quantity}</td>
+                        <td>
+                          <span
+                            className={`visibility-badge ${item.is_public ? 'is-public' : 'is-private'}`}
+                          >
+                            {item.is_public ? 'Public' : 'Private'}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => chooseItem(item)}
+                            aria-label={`Edit ${item.name}`}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!itemTypes.isPending && !itemTypes.isError && !itemTypes.data?.items.length && (
+                <p className="muted">No items yet.</p>
+              )}
+              <div className="catalog-pagination">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((current) => current - 1)}
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((current) => current + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </>
+          )}
+          {tab === 'inventory' && (
+            <AssetInventoryPanel key={activeProviderId} providerId={activeProviderId} />
+          )}
+          {tab === 'categories-tags' && (
+            <>
+              <h2>Categories &amp; tags</h2>
+              <div className="catalog-names-grid">
+                <CatalogNamesCard
+                  kind="category"
+                  items={categories.data ?? []}
+                  pending={categories.isPending}
+                  error={categories.isError ? categories.error : undefined}
+                  onAdd={openNewCategory}
+                />
+                <CatalogNamesCard
+                  kind="tag"
+                  items={tags.data ?? []}
+                  pending={tags.isPending}
+                  error={tags.isError ? tags.error : undefined}
+                  onAdd={openNewTag}
+                />
+              </div>
+            </>
+          )}
+        </section>
+      </div>
 
       <dialog
         ref={dialogRef}
@@ -584,7 +594,7 @@ export default function ItemTypeManagementPage() {
                 )}
                 <label>
                   <span className="field-label">
-                    Name <RequiredMark />
+                    Item name <RequiredMark />
                   </span>
                   <input
                     autoFocus
@@ -611,9 +621,7 @@ export default function ItemTypeManagementPage() {
                   <span className="field-label">
                     Description <RequiredMark />
                   </span>
-                  <textarea
-                    ref={descriptionRef}
-                    className="catalog-autogrow"
+                  <AutoTextarea
                     aria-invalid={Boolean(itemErrors.fields.description)}
                     aria-describedby={
                       itemErrors.fields.description
@@ -642,9 +650,7 @@ export default function ItemTypeManagementPage() {
                 </label>
                 <label>
                   <span className="field-label">Precautions</span>
-                  <textarea
-                    ref={precautionsRef}
-                    className="catalog-autogrow"
+                  <AutoTextarea
                     aria-invalid={Boolean(itemErrors.fields.precautions)}
                     aria-describedby={
                       itemErrors.fields.precautions
@@ -669,58 +675,46 @@ export default function ItemTypeManagementPage() {
                   />
                   <FieldError id="item-precautions-error" message={itemErrors.fields.precautions} />
                 </label>
-                <label>
-                  <span className="field-label">
-                    Category <RequiredMark />
-                  </span>
-                  <select
-                    aria-invalid={Boolean(itemErrors.fields.category_id)}
-                    aria-describedby={
-                      itemErrors.fields.category_id ? 'item-category-error' : undefined
-                    }
-                    required
-                    value={selectedCategoryId}
-                    onChange={(event) => {
-                      setValues({
-                        ...values,
-                        category_id: event.target.value ? Number(event.target.value) : '',
-                      })
-                      setItemErrors((current) => ({
-                        ...current,
-                        fields: { ...current.fields, category_id: undefined },
-                      }))
-                    }}
-                  >
-                    <option value="">Select a category</option>
-                    {(categories.data ?? []).map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
-                      </option>
-                    ))}
-                  </select>
-                  <FieldError id="item-category-error" message={itemErrors.fields.category_id} />
-                </label>
-                <fieldset>
-                  <legend>Tags (up to 10)</legend>
-                  {(tags.data ?? []).map((tag) => (
-                    <label className="catalog-checkbox" key={tag.id}>
-                      <input
-                        type="checkbox"
-                        checked={values.tag_ids.includes(tag.id)}
-                        disabled={!values.tag_ids.includes(tag.id) && values.tag_ids.length >= 10}
-                        onChange={(event) =>
-                          setValues({
-                            ...values,
-                            tag_ids: event.target.checked
-                              ? [...values.tag_ids, tag.id]
-                              : values.tag_ids.filter((id) => id !== tag.id),
-                          })
-                        }
-                      />
-                      {tag.name}
-                    </label>
-                  ))}
-                </fieldset>
+                <CatalogNamePicker
+                  key={`category-${pickerReset}`}
+                  kind="category"
+                  choices={categories.data ?? []}
+                  selected={values.category_id ? [values.category_id] : []}
+                  disabled={
+                    saveItemType.isPending ||
+                    (createInlineName.isPending && createInlineName.variables?.kind !== 'category')
+                  }
+                  unavailable={categories.isError || categories.isPending}
+                  error={itemErrors.fields.category_id}
+                  onChange={(ids) => {
+                    setValues((current) => ({ ...current, category_id: ids[0] ?? '' }))
+                    setItemErrors((current) => ({
+                      ...current,
+                      fields: { ...current.fields, category_id: undefined },
+                    }))
+                  }}
+                  onCreate={(name) => createInlineName.mutateAsync({ kind: 'category', name })}
+                />
+                <CatalogNamePicker
+                  key={`tag-${pickerReset}`}
+                  kind="tag"
+                  choices={tags.data ?? []}
+                  selected={values.tag_ids}
+                  disabled={
+                    saveItemType.isPending ||
+                    (createInlineName.isPending && createInlineName.variables?.kind !== 'tag')
+                  }
+                  unavailable={tags.isError || tags.isPending}
+                  error={itemErrors.fields.tag_ids}
+                  onChange={(ids) => {
+                    setValues((current) => ({ ...current, tag_ids: ids }))
+                    setItemErrors((current) => ({
+                      ...current,
+                      fields: { ...current.fields, tag_ids: undefined },
+                    }))
+                  }}
+                  onCreate={(name) => createInlineName.mutateAsync({ kind: 'tag', name })}
+                />
                 <label>
                   <span className="field-label">
                     Lending target <RequiredMark />
@@ -736,9 +730,6 @@ export default function ItemTypeManagementPage() {
                     <option value="organizations_only">Organizations only</option>
                   </select>
                 </label>
-                {!categories.data?.length && (
-                  <p className="muted">Create a category before saving an item type.</p>
-                )}
                 {modal.editing && editingItem && (
                   <div className="publication-action">
                     <span>Visibility: {editingItem.is_public ? 'Public' : 'Private'}</span>
@@ -757,10 +748,7 @@ export default function ItemTypeManagementPage() {
                 )}
                 <div className="dialog-actions">
                   <button type="button" disabled={submitting} onClick={resetItemForm}>
-                    {modal.editing ? 'Reset' : 'Clear'}
-                  </button>
-                  <button type="button" disabled={submitting} onClick={closeModal}>
-                    Cancel
+                    Reset
                   </button>
                   <button
                     className="primary-button"
@@ -805,10 +793,7 @@ export default function ItemTypeManagementPage() {
                       setCategoryError('')
                     }}
                   >
-                    Clear
-                  </button>
-                  <button type="button" disabled={submitting} onClick={closeModal}>
-                    Cancel
+                    Reset
                   </button>
                   <button className="primary-button" type="submit" disabled={submitting}>
                     {createCategory.isPending ? 'Creating…' : 'Create'}
@@ -847,10 +832,7 @@ export default function ItemTypeManagementPage() {
                       setTagError('')
                     }}
                   >
-                    Clear
-                  </button>
-                  <button type="button" disabled={submitting} onClick={closeModal}>
-                    Cancel
+                    Reset
                   </button>
                   <button className="primary-button" type="submit" disabled={submitting}>
                     {createTag.isPending ? 'Creating…' : 'Create'}
@@ -874,6 +856,93 @@ function fromItemType(item: ItemType): ItemTypeValues {
     tag_ids: item.tag_ids,
     lending_target: item.lending_target,
   }
+}
+
+function CatalogNamesCard({
+  kind,
+  items,
+  pending,
+  error,
+  onAdd,
+}: {
+  kind: 'category' | 'tag'
+  items: Array<Category | Tag>
+  pending: boolean
+  error?: Error
+  onAdd: () => void
+}) {
+  const [search, setSearch] = useState('')
+  const title = kind === 'category' ? 'Categories' : 'Tags'
+  const visible = items.filter(({ name }) =>
+    name.toLowerCase().includes(search.trim().toLowerCase()),
+  )
+  return (
+    <section className="card catalog-names-card" aria-labelledby={`catalog-${kind}-heading`}>
+      <div className="catalog-heading">
+        <h3 id={`catalog-${kind}-heading`}>{title}</h3>
+        <button className="catalog-inline-add" type="button" onClick={onAdd}>
+          + Add {kind}
+        </button>
+      </div>
+      <label>
+        <span className="sr-only">Search {title.toLowerCase()}</span>
+        <input
+          type="search"
+          placeholder={`Search ${title.toLowerCase()}`}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </label>
+      {pending && <p role="status">Loading {title.toLowerCase()}?</p>}
+      {error && (
+        <p className="error" role="alert">
+          {errorMessage(error)}
+        </p>
+      )}
+      {visible.length > 0 ? (
+        <ul className={kind === 'category' ? 'category-list' : 'tag-list'}>
+          {visible.map(({ id, name }) => (
+            <li key={id}>
+              {kind === 'category' ? <FolderIcon /> : <TagIcon />}
+              <span>{name}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        !pending &&
+        !error && (
+          <p className="catalog-empty">
+            {items.length
+              ? `No matching ${title.toLowerCase()}.`
+              : `No ${title.toLowerCase()} yet.`}
+          </p>
+        )
+      )}
+    </section>
+  )
+}
+
+function CatalogSectionIcon({ section }: { section: CatalogTab }) {
+  if (section === 'categories-tags') return <TagIcon />
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {section === 'item-types' ? (
+        <path d="M4 6h16v12H4zM4 10h16m-10 4h4" />
+      ) : (
+        <path d="M4 5h16v14H4zM4 12h16M9 8.5h6m-6 7h6" />
+      )}
+    </svg>
+  )
 }
 
 function PlusIcon() {
@@ -909,30 +978,5 @@ function TagIcon() {
       />
       <circle cx="5.1" cy="5.1" r=".8" fill="currentColor" />
     </svg>
-  )
-}
-
-function RequiredMark() {
-  return (
-    <span className="required-mark" aria-label="required">
-      *
-    </span>
-  )
-}
-
-function CharacterCount({ value, limit, id }: { value: string; limit: number; id: string }) {
-  return (
-    <span className="character-count" id={id}>
-      {value.length} / {limit}
-    </span>
-  )
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null
-  return (
-    <span className="field-error" id={id} role="alert">
-      {message}
-    </span>
   )
 }

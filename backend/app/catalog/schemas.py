@@ -162,11 +162,10 @@ class AssetConflictResponse(BaseModel):
 
 
 class AssetHistoryOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     before_status: AssetOperatingStatus | None
     after_status: AssetOperatingStatus
     actor_id: int
+    actor_name: str | None
     changed_at: datetime
     reason: str
 

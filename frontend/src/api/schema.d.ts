@@ -384,10 +384,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/{provider_id}/item-types/{item_type_id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Assets */
+        get: operations["list_assets_api_v1_providers__provider_id__item_types__item_type_id__assets_get"];
+        put?: never;
+        /** Register Assets */
+        post: operations["register_assets_api_v1_providers__provider_id__item_types__item_type_id__assets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Asset */
+        patch: operations["update_asset_api_v1_providers__provider_id__assets__asset_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/assets/{asset_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Asset Status */
+        patch: operations["update_asset_status_api_v1_providers__provider_id__assets__asset_id__status_patch"];
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/assets/{asset_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Asset History */
+        get: operations["list_asset_history_api_v1_providers__provider_id__assets__asset_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Inventory */
+        get: operations["list_inventory_api_v1_providers__provider_id__inventory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AffectedReservation */
+        AffectedReservation: {
+            /** Id */
+            id: number;
+            /** Number */
+            number: string;
+        };
         /** ApplicantOut */
         ApplicantOut: {
             /** Id */
@@ -459,6 +552,126 @@ export interface components {
          * @enum {string}
          */
         ApplicationStatus: "pending" | "approved" | "rejected" | "cancelled";
+        /** AssetConflictDetail */
+        AssetConflictDetail: {
+            /**
+             * Code
+             * @default asset_version_conflict
+             */
+            code: string;
+            current: components["schemas"]["AssetOut"];
+        };
+        /** AssetConflictResponse */
+        AssetConflictResponse: {
+            detail: components["schemas"]["AssetConflictDetail"];
+        };
+        /** AssetCreate */
+        AssetCreate: {
+            /** Serial */
+            serial?: string | null;
+            /** Remarks */
+            remarks?: string | null;
+        };
+        /** AssetHistoryOut */
+        AssetHistoryOut: {
+            before_status: components["schemas"]["AssetOperatingStatus"] | null;
+            after_status: components["schemas"]["AssetOperatingStatus"];
+            /** Actor Id */
+            actor_id: number;
+            /** Actor Name */
+            actor_name: string | null;
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * AssetOperatingStatus
+         * @enum {string}
+         */
+        AssetOperatingStatus: "normal" | "under_repair" | "lost" | "retired";
+        /** AssetOut */
+        AssetOut: {
+            /** Id */
+            id: number;
+            /** Item Type Id */
+            item_type_id: number;
+            /** Asset Number */
+            asset_number: string;
+            /** Serial */
+            serial: string | null;
+            /** Remarks */
+            remarks: string | null;
+            operating_status: components["schemas"]["AssetOperatingStatus"];
+            /** Version */
+            version: number;
+            loan_progress: components["schemas"]["AssetProgress"] | null;
+        };
+        /** AssetPatch */
+        AssetPatch: {
+            /** Serial */
+            serial?: string | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * AssetProgress
+         * @description Where one handed-over asset is within one loan (RES-STATE-01, BR-RETURN-03).
+         * @enum {string}
+         */
+        AssetProgress: "on_loan" | "awaiting_online_confirmation" | "awaiting_inspection" | "inspected_normal" | "inspected_damaged" | "loss_closed";
+        /** AssetStatusOut */
+        AssetStatusOut: {
+            asset: components["schemas"]["AssetOut"];
+            /** Affected Reservations */
+            affected_reservations: components["schemas"]["AffectedReservation"][];
+        };
+        /** AssetStatusPatch */
+        AssetStatusPatch: {
+            /** Version */
+            version: number;
+            status: components["schemas"]["AssetOperatingStatus"];
+            /** Reason */
+            reason: string;
+        };
+        /** CatalogPage[AssetHistoryOut] */
+        CatalogPage_AssetHistoryOut_: {
+            /** Items */
+            items: components["schemas"]["AssetHistoryOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** CatalogPage[AssetOut] */
+        CatalogPage_AssetOut_: {
+            /** Items */
+            items: components["schemas"]["AssetOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** CatalogPage[InventoryItem] */
+        CatalogPage_InventoryItem_: {
+            /** Items */
+            items: components["schemas"]["InventoryItem"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
         /** CategoryCreate */
         CategoryCreate: {
             /** Name */
@@ -475,6 +688,47 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** InventoryCounts */
+        InventoryCounts: {
+            /**
+             * Normal
+             * @default 0
+             */
+            normal: number;
+            /**
+             * Under Repair
+             * @default 0
+             */
+            under_repair: number;
+            /**
+             * Lost
+             * @default 0
+             */
+            lost: number;
+            /**
+             * Retired
+             * @default 0
+             */
+            retired: number;
+            /**
+             * On Loan
+             * @default 0
+             */
+            on_loan: number;
+            /**
+             * Awaiting Inspection
+             * @default 0
+             */
+            awaiting_inspection: number;
+        };
+        /** InventoryItem */
+        InventoryItem: {
+            /** Item Type Id */
+            item_type_id: number;
+            /** Name */
+            name: string;
+            counts: components["schemas"]["InventoryCounts"];
         };
         /** ItemTypeCreate */
         ItemTypeCreate: {
@@ -1404,6 +1658,233 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_assets_api_v1_providers__provider_id__item_types__item_type_id__assets_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                provider_id: number;
+                item_type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPage_AssetOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_assets_api_v1_providers__provider_id__item_types__item_type_id__assets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                item_type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetCreate"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_asset_api_v1_providers__provider_id__assets__asset_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetOut"];
+                };
+            };
+            /** @description Stale asset version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetConflictResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_asset_status_api_v1_providers__provider_id__assets__asset_id__status_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetStatusPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetStatusOut"];
+                };
+            };
+            /** @description Stale asset version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetConflictResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_asset_history_api_v1_providers__provider_id__assets__asset_id__history_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                provider_id: number;
+                asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPage_AssetHistoryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_inventory_api_v1_providers__provider_id__inventory_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPage_InventoryItem_"];
                 };
             };
             /** @description Validation Error */

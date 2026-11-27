@@ -1,13 +1,24 @@
-"""Provider-scoped catalog item type endpoints. Owner: Lull."""
+"""Provider-scoped catalog endpoints. Owner: Lull."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
+from app.auth.deps import CurrentUser
 from app.catalog import service
 from app.catalog.schemas import (
+    AssetBatch,
+    AssetConflictDetail,
+    AssetConflictResponse,
+    AssetHistoryOut,
+    AssetOut,
+    AssetPatch,
+    AssetStatusOut,
+    AssetStatusPatch,
+    CatalogPage,
     CategoryCreate,
     CategoryOut,
+    InventoryItem,
     ItemTypeCreate,
     ItemTypeOut,
     ItemTypePage,
@@ -23,11 +34,16 @@ from app.orgs.models import Membership
 router = APIRouter(prefix="/providers", tags=["catalog"])
 ProviderAccess = Annotated[Membership, Depends(require_provider_role())]
 PositivePathId = Annotated[int, Path(gt=0)]
+PageNumber = Annotated[int, Query(ge=1)]
+VERSION_CONFLICT = {409: {"model": AssetConflictResponse, "description": "Stale asset version"}}
 
 
 def _raise_catalog_error(error: Exception) -> None:
     if isinstance(error, service.CatalogNotFound):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found") from None
+    if isinstance(error, service.AssetVersionConflict):
+        detail = AssetConflictDetail(current=error.current).model_dump(mode="json")
+        raise HTTPException(status.HTTP_409_CONFLICT, detail) from None
     if isinstance(error, service.CatalogConflict):
         raise HTTPException(status.HTTP_409_CONFLICT, "Catalog data conflict") from None
     raise error
@@ -164,3 +180,93 @@ def create_tag(
         return service.create_tag(db, provider_id=provider_id, name=body.name)
     except (service.CatalogNotFound, service.CatalogConflict) as error:
         _raise_catalog_error(error)
+
+
+@router.get("/{provider_id}/item-types/{item_type_id}/assets")
+def list_assets(
+    provider_id: PositivePathId,
+    item_type_id: PositivePathId,
+    _access: ProviderAccess,
+    db: DbSession,
+    page: PageNumber = 1,
+) -> CatalogPage[AssetOut]:
+    try:
+        return service.list_assets(
+            db, provider_id=provider_id, item_type_id=item_type_id, page=page
+        )
+    except service.CatalogNotFound as error:
+        _raise_catalog_error(error)
+
+
+@router.post(
+    "/{provider_id}/item-types/{item_type_id}/assets",
+    status_code=status.HTTP_201_CREATED,
+)
+def register_assets(
+    provider_id: PositivePathId,
+    item_type_id: PositivePathId,
+    body: AssetBatch,
+    _access: ProviderAccess,
+    db: DbSession,
+) -> list[AssetOut]:
+    try:
+        return service.register_assets(
+            db, provider_id=provider_id, item_type_id=item_type_id, entries=body
+        )
+    except (service.CatalogNotFound, service.CatalogConflict) as error:
+        _raise_catalog_error(error)
+
+
+@router.patch("/{provider_id}/assets/{asset_id}", responses=VERSION_CONFLICT)
+def update_asset(
+    provider_id: PositivePathId,
+    asset_id: PositivePathId,
+    body: AssetPatch,
+    _access: ProviderAccess,
+    db: DbSession,
+) -> AssetOut:
+    try:
+        return service.update_asset(db, provider_id=provider_id, asset_id=asset_id, body=body)
+    except (service.CatalogNotFound, service.AssetVersionConflict) as error:
+        _raise_catalog_error(error)
+
+
+@router.patch("/{provider_id}/assets/{asset_id}/status", responses=VERSION_CONFLICT)
+def update_asset_status(
+    provider_id: PositivePathId,
+    asset_id: PositivePathId,
+    body: AssetStatusPatch,
+    _access: ProviderAccess,
+    actor: CurrentUser,
+    db: DbSession,
+) -> AssetStatusOut:
+    try:
+        return service.update_asset_status(
+            db, provider_id=provider_id, asset_id=asset_id, body=body, actor=actor
+        )
+    except (service.CatalogNotFound, service.AssetVersionConflict) as error:
+        _raise_catalog_error(error)
+
+
+@router.get("/{provider_id}/assets/{asset_id}/history")
+def list_asset_history(
+    provider_id: PositivePathId,
+    asset_id: PositivePathId,
+    _access: ProviderAccess,
+    db: DbSession,
+    page: PageNumber = 1,
+) -> CatalogPage[AssetHistoryOut]:
+    try:
+        return service.list_asset_history(db, provider_id=provider_id, asset_id=asset_id, page=page)
+    except service.CatalogNotFound as error:
+        _raise_catalog_error(error)
+
+
+@router.get("/{provider_id}/inventory")
+def list_inventory(
+    provider_id: PositivePathId,
+    _access: ProviderAccess,
+    db: DbSession,
+    page: PageNumber = 1,
+) -> CatalogPage[InventoryItem]:
+    return service.list_inventory(db, provider_id=provider_id, page=page)

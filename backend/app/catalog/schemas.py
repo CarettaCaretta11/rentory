@@ -1,10 +1,12 @@
 """Catalog API request and response schemas. Owner: Lull."""
 
+from datetime import datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints, model_validator
 
-from app.catalog.models import LendingTarget
+from app.catalog.models import AssetOperatingStatus, LendingTarget
+from app.loans.state import AssetProgress
 
 ItemTypeName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
@@ -99,3 +101,93 @@ class CategoryOut(BaseModel):
 class TagOut(BaseModel):
     id: int
     name: str
+
+
+class AssetCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    serial: Annotated[str, StringConstraints(max_length=100)] | None = None
+    remarks: Annotated[str, StringConstraints(max_length=1000)] | None = None
+
+
+AssetBatch = Annotated[list[AssetCreate], Field(min_length=1, max_length=100)]
+
+
+class AssetPatch(AssetCreate):
+    version: Annotated[int, Field(strict=True, gt=0)]
+
+    @model_validator(mode="after")
+    def require_metadata(self) -> "AssetPatch":
+        if not self.model_fields_set.intersection({"serial", "remarks"}):
+            raise ValueError("at least one metadata field must be supplied")
+        return self
+
+
+class AssetStatusPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: Annotated[int, Field(strict=True, gt=0)]
+    status: AssetOperatingStatus
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class AssetOut(BaseModel):
+    id: int
+    item_type_id: int
+    asset_number: str
+    serial: str | None
+    remarks: str | None
+    operating_status: AssetOperatingStatus
+    version: int
+    loan_progress: AssetProgress | None
+
+
+class AssetStatusOut(BaseModel):
+    asset: AssetOut
+    affected_reservations: list["AffectedReservation"]
+
+
+class AffectedReservation(BaseModel):
+    id: int
+    number: str
+
+
+class AssetConflictDetail(BaseModel):
+    code: str = "asset_version_conflict"
+    current: AssetOut
+
+
+class AssetConflictResponse(BaseModel):
+    detail: AssetConflictDetail
+
+
+class AssetHistoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    before_status: AssetOperatingStatus | None
+    after_status: AssetOperatingStatus
+    actor_id: int
+    changed_at: datetime
+    reason: str
+
+
+class CatalogPage[T](BaseModel):
+    items: list[T]
+    page: int
+    page_size: int
+    total: int
+
+
+class InventoryCounts(BaseModel):
+    normal: int = 0
+    under_repair: int = 0
+    lost: int = 0
+    retired: int = 0
+    on_loan: int = 0
+    awaiting_inspection: int = 0
+
+
+class InventoryItem(BaseModel):
+    item_type_id: int
+    name: str
+    counts: InventoryCounts

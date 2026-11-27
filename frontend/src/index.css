@@ -770,10 +770,12 @@ button {
 .catalog-page .asset-batch-unit {
   margin-top: 16px;
   padding: 12px;
+  border-radius: 6px;
   background: #f7f7f8;
 }
 .asset-batch-unit legend {
-  padding: 0 4px;
+  margin-bottom: 8px;
+  padding: 0;
   font-weight: 600;
 }
 .asset-dialog-summary {

@@ -857,23 +857,25 @@ export default function AssetInventoryPanel({ providerId }: { providerId: number
                         <details>
                           <summary>Add serial numbers or remarks</summary>
                           {Array.from({ length: count }, (_, index) => (
-                            <fieldset className="asset-editor-fields asset-batch-unit" key={index}>
-                              <legend>Unit {index + 1}</legend>
-                              <MetadataFields
-                                values={entries[index] ?? { serial: '', remarks: '' }}
-                                onChange={(field, value) =>
-                                  setEntries((previous) => ({
-                                    ...previous,
-                                    [index]: {
-                                      serial: '',
-                                      remarks: '',
-                                      ...previous[index],
-                                      [field]: value,
-                                    },
-                                  }))
-                                }
-                              />
-                            </fieldset>
+                            <div className="asset-batch-unit" key={index}>
+                              <fieldset className="asset-editor-fields">
+                                <legend>Unit {index + 1}</legend>
+                                <MetadataFields
+                                  values={entries[index] ?? { serial: '', remarks: '' }}
+                                  onChange={(field, value) =>
+                                    setEntries((previous) => ({
+                                      ...previous,
+                                      [index]: {
+                                        serial: '',
+                                        remarks: '',
+                                        ...previous[index],
+                                        [field]: value,
+                                      },
+                                    }))
+                                  }
+                                />
+                              </fieldset>
+                            </div>
                           ))}
                         </details>
                       )}

@@ -46,3 +46,15 @@ def get_current_user(
 
 CurrentSession = Annotated[UserSession, Depends(get_current_session)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_untouched_session(request: Request, db: DbSession) -> UserSession:
+    """Like get_current_session, but never counts as activity (re-auth: AUTH-SESSION-12)."""
+    token = request.cookies.get(settings.session_cookie_name)
+    sess = resolve_session(db, token, touch=False) if token else None
+    if sess is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+    return sess
+
+
+UntouchedSession = Annotated[UserSession, Depends(get_untouched_session)]

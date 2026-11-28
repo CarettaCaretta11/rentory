@@ -23,7 +23,12 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+# Every connection runs in UTC, so timestamps read back from the DB always serialize as "Z",
+# whatever timezone the Postgres server is set to (a local install in Korea defaults to KST).
+# Use these args for any engine you create (tests, Alembic, scripts).
+PG_CONNECT_ARGS = {"options": "-c timezone=UTC"}
+
+engine = create_engine(settings.database_url, pool_pre_ping=True, connect_args=PG_CONNECT_ARGS)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

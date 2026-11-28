@@ -34,7 +34,7 @@ export default function AppLayout() {
 function Shell({ me }: { me: Me }) {
   const logout = useLogout()
   const navigate = useNavigate()
-  const { activeOrg } = useActiveOrg()
+  const { activeOrg, providerMemberships } = useActiveOrg()
 
   return (
     <div className="app">
@@ -42,6 +42,7 @@ function Shell({ me }: { me: Me }) {
         <strong className="brand">Rentory</strong>
         <nav>
           <NavLink to="/providers">Providers</NavLink>
+          {providerMemberships.length > 0 && <NavLink to="/catalog/manage">Manage catalog</NavLink>}
           <NavLink to="/reservations">My reservations</NavLink>
           <NavLink to="/orgs">Organizations</NavLink>
           <NavLink to="/operator">Operator</NavLink>

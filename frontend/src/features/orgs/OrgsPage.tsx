@@ -1,7 +1,7 @@
+import { ApplyForOrgForm, MyApplications } from './ApplicationsSection'
 import { useActiveOrg } from './orgScope'
 import { roleLabel, type MyOrg } from './useMyOrgs'
 
-/** My organizations (S1). Invitations, members and applications arrive with S2/S3. */
 export default function OrgsPage() {
   const { activeOrg, borrowerOrgs, providerMemberships, switchOrg, isPending } = useActiveOrg()
   if (isPending) return <p>Loading…</p>
@@ -32,6 +32,8 @@ export default function OrgsPage() {
           <ul className="list">{providerMemberships.map((m) => row(m, false))}</ul>
         </>
       )}
+      <MyApplications />
+      <ApplyForOrgForm />
     </div>
   )
 }

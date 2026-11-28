@@ -12,14 +12,14 @@ import app.models  # noqa: F401
 from app.auth.models import User
 from app.auth.service import hash_password
 from app.core.config import settings
-from app.core.db import Base, get_db
+from app.core.db import PG_CONNECT_ARGS, Base, get_db
 from app.main import app
 from app.orgs.service import create_personal_org
 
 
 @pytest.fixture(scope="session")
 def engine():
-    eng = create_engine(settings.test_database_url)
+    eng = create_engine(settings.test_database_url, connect_args=PG_CONNECT_ARGS)
     Base.metadata.drop_all(eng)
     Base.metadata.create_all(eng)
     yield eng

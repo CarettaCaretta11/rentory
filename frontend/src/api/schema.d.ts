@@ -295,6 +295,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/{provider_id}/item-types/{item_type_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Photos */
+        get: operations["list_photos_api_v1_providers__provider_id__item_types__item_type_id__photos_get"];
+        put?: never;
+        /** Upload Photo */
+        post: operations["upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/item-types/{item_type_id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Serve Photo */
+        get: operations["serve_photo_api_v1_providers__provider_id__item_types__item_type_id__photos__photo_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Photo */
+        delete: operations["delete_photo_api_v1_providers__provider_id__item_types__item_type_id__photos__photo_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/item-types/{item_type_id}/photos/{photo_id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Serve Thumbnail */
+        get: operations["serve_thumbnail_api_v1_providers__provider_id__item_types__item_type_id__photos__photo_id__thumbnail_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/item-types/{item_type_id}/photos/{photo_id}/representative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set Representative */
+        patch: operations["set_representative_api_v1_providers__provider_id__item_types__item_type_id__photos__photo_id__representative_patch"];
+        trace?: never;
+    };
     "/api/v1/providers/{provider_id}/item-types": {
         parameters: {
             query?: never;
@@ -525,6 +595,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/{provider_id}/reservations/{reservation_id}/pickup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pickup Check
+         * @description The counter screen: window, assigned units with warnings, swap units, who may receive.
+         */
+        get: operations["pickup_check_api_v1_providers__provider_id__reservations__reservation_id__pickup_get"];
+        put?: never;
+        /** Pickup */
+        post: operations["pickup_api_v1_providers__provider_id__reservations__reservation_id__pickup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -694,6 +785,11 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** Body_upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post */
+        Body_upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post: {
+            /** File */
+            file: string;
+        };
         /** CatalogPage[AssetHistoryOut] */
         CatalogPage_AssetHistoryOut_: {
             /** Items */
@@ -818,6 +914,8 @@ export interface components {
             is_public: boolean;
             /** Normal Quantity */
             normal_quantity: number;
+            /** Representative Thumbnail Url */
+            representative_thumbnail_url: string | null;
         };
         /** ItemTypePage */
         ItemTypePage: {
@@ -846,6 +944,17 @@ export interface components {
             /** Tag Ids */
             tag_ids?: number[];
             lending_target?: components["schemas"]["LendingTarget"];
+        };
+        /** ItemTypePhotoOut */
+        ItemTypePhotoOut: {
+            /** Id */
+            id: number;
+            /** Sort Order */
+            sort_order: number;
+            /** Is Representative */
+            is_representative: boolean;
+            /** Content Url */
+            content_url: string;
         };
         /**
          * LendingTarget
@@ -880,10 +989,44 @@ export interface components {
             name: string;
             kind: components["schemas"]["OrgKind"];
         };
+        /** PickupIn */
+        PickupIn: {
+            /** Recipient Id */
+            recipient_id: number;
+            /** Asset Ids */
+            asset_ids: number[];
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /**
+         * PickupView
+         * @description What the operator sees at the counter (LOAN-PICKUP-01).
+         */
+        PickupView: {
+            reservation: components["schemas"]["ReservationForOperator"];
+            /** Window Error */
+            window_error: string | null;
+            /** Units */
+            units: components["schemas"]["UnitOut"][];
+            /** Swap Candidates */
+            swap_candidates: components["schemas"]["UnitOut"][];
+            /** Recipients */
+            recipients: components["schemas"]["RecipientOut"][];
+        };
         /** PublicationUpdate */
         PublicationUpdate: {
             /** Is Public */
             is_public: boolean;
+        };
+        /** RecipientOut */
+        RecipientOut: {
+            /** User Id */
+            user_id: number;
+            /** Name */
+            name: string;
         };
         /** RejectApplicationIn */
         RejectApplicationIn: {
@@ -931,10 +1074,19 @@ export interface components {
              */
             approval_deadline: string;
             /**
+             * Pickup Deadline
+             * Format: date-time
+             */
+            pickup_deadline: string;
+            /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Recipient Id */
+            recipient_id: number | null;
+            /** Picked Up At */
+            picked_up_at: string | null;
         };
         /**
          * Role
@@ -991,6 +1143,15 @@ export interface components {
          * @enum {string}
          */
         TransactionStatus: "pending_approval" | "confirmed" | "on_loan" | "partially_returned" | "awaiting_inspection" | "returned" | "closed_including_loss" | "rejected" | "cancelled" | "expired";
+        /** UnitOut */
+        UnitOut: {
+            /** Asset Id */
+            asset_id: number;
+            /** Asset Number */
+            asset_number: string;
+            /** Problem */
+            problem?: string | null;
+        };
         /**
          * UserOut
          * @description Never add password_hash, TOTP secrets or session data here (AUTH-USER-06).
@@ -1460,6 +1621,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationForReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_photos_api_v1_providers__provider_id__item_types__item_type_id__photos_get: {
+        parameters: {
+            query?: {
+                reservation_id?: number | null;
+            };
+            header?: never;
+            path: {
+                provider_id: number;
+                item_type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemTypePhotoOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                item_type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemTypePhotoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    serve_photo_api_v1_providers__provider_id__item_types__item_type_id__photos__photo_id__get: {
+        parameters: {
+            query?: {
+                reservation_id?: number | null;
+            };
+            header?: never;
+            path: {
+                provider_id: number;
+                item_type_id: number;
+                photo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_photo_api_v1_providers__provider_id__item_types__item_type_id__photos__photo_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                item_type_id: number;
+                photo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    serve_thumbnail_api_v1_providers__provider_id__item_types__item_type_id__photos__photo_id__thumbnail_get: {
+        parameters: {
+            query?: {
+                reservation_id?: number | null;
+            };
+            header?: never;
+            path: {
+                provider_id: number;
+                item_type_id: number;
+                photo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_representative_api_v1_providers__provider_id__item_types__item_type_id__photos__photo_id__representative_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                item_type_id: number;
+                photo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemTypePhotoOut"];
                 };
             };
             /** @description Validation Error */
@@ -2093,6 +2460,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReservationForOperator"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pickup_check_api_v1_providers__provider_id__reservations__reservation_id__pickup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pickup_api_v1_providers__provider_id__reservations__reservation_id__pickup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupView"];
                 };
             };
             /** @description Validation Error */

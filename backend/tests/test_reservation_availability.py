@@ -151,6 +151,31 @@ def test_no_assets_and_unknown_item_type_return_zero(availability_data, db):
     assert service.check_availability(db, item_type_id=-1, start=START, end=END) == 0
 
 
+def test_batch_counts_each_item_and_supports_reservation_exclusion(availability_data, db):
+    data = availability_data
+    first = data["item_type"]
+    second = ItemType(
+        provider_id=first.provider_id,
+        category_id=first.category_id,
+        name="Availability Chair",
+        description="A chair used for availability tests.",
+        lending_target=LendingTarget.BOTH,
+    )
+    db.add(second)
+    db.flush()
+    reservation, _ = data["assign"](data["asset"]())
+    data["asset"](item_type=second)
+    data["asset"](item_type=second, status=AssetOperatingStatus.RETIRED)
+
+    args = {"item_type_ids": [first.id, second.id, -1], "start": START, "end": END}
+    assert service.availability_by_item_type(db, **args) == {first.id: 0, second.id: 1, -1: 0}
+    assert service.availability_by_item_type(db, **args, exclude_reservation_id=reservation.id) == {
+        first.id: 1,
+        second.id: 1,
+        -1: 0,
+    }
+
+
 def test_counts_only_normal_assets_of_requested_item_type(availability_data, db):
     data = availability_data
     data["asset"]()

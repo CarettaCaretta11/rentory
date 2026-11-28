@@ -37,25 +37,44 @@ def check_availability(
     Availability is read-only. Expired reservations are ignored based on current time even if
     the background expiry job has not released their assignments yet (RES-STATE-04).
     """
+    return availability_by_item_type(
+        db,
+        item_type_ids=[item_type_id],
+        start=start,
+        end=end,
+        exclude_reservation_id=exclude_reservation_id,
+    )[item_type_id]
+
+
+def availability_by_item_type(
+    db: Session,
+    *,
+    item_type_ids: list[int],
+    start: datetime,
+    end: datetime,
+    exclude_reservation_id: int | None = None,
+) -> dict[int, int]:
+    """Apply the same whole-period rules to a batch with a single availability snapshot."""
     _require_aware_interval(start, end)
     if start >= end:
         raise ValueError("start must be before end")
 
+    counts = dict.fromkeys(item_type_ids, 0)
+    if not counts:
+        return counts
     now = utcnow()
     requested = assignment_interval(start, end)
-    assets = db.scalars(
-        select(Asset.id).where(
-            Asset.item_type_id == item_type_id,
+    rows = db.execute(
+        select(Asset.id, Asset.item_type_id).where(
+            Asset.item_type_id.in_(counts),
             Asset.operating_status == AssetOperatingStatus.NORMAL,
         )
-    ).all()
-    if not assets:
-        return 0
-
-    candidates = set(assets)
+    )
+    item_by_asset = {asset_id: item_type_id for asset_id, item_type_id in rows}
+    candidates = set(item_by_asset)
     candidates.difference_update(_blocked_asset_ids(db, at=now, asset_ids=candidates))
     if not candidates:
-        return 0
+        return counts
 
     query = (
         select(ReservationAsset, Reservation)
@@ -83,7 +102,9 @@ def check_availability(
         if intervals_overlap(requested, _assignment_blocked_interval(assignment)):
             candidates.discard(assignment.asset_id)
 
-    return len(candidates)
+    for asset_id in candidates:
+        counts[item_by_asset[asset_id]] += 1
+    return counts
 
 
 def _require_aware_interval(start: datetime, end: datetime) -> None:

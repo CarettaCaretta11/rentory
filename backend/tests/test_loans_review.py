@@ -32,6 +32,12 @@ def _join(db, user, org, role):
 
 @pytest.fixture
 def setup(db, make_user):
+    return build(db, make_user)
+
+
+def build(db, make_user):
+    """A provider with 2 tents, a club, an operator and a pending reservation of both tents.
+    The M3 pickup tests reuse it."""
     provider = _org(db, OrgKind.PROVIDER, "Clubs Union")
     club = _org(db, OrgKind.GROUP, "Hiking Club")
     operator, applicant = make_user(name="Op"), make_user(name="Applicant")

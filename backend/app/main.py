@@ -5,6 +5,7 @@ from fastapi import APIRouter, FastAPI
 import app.models  # noqa: F401  (registers all tables)
 from app.auth.router import dev_router as auth_dev_router
 from app.auth.router import router as auth_router
+from app.catalog.browse_router import router as browse_router
 from app.catalog.router import router as catalog_router
 from app.core.csrf import CSRFMiddleware
 from app.loans.router import router as loans_router
@@ -32,6 +33,7 @@ for r in (
     orgs_provider_router,
     orgs_admin_router,
     catalog_router,
+    browse_router,
     reservations_router,
     loans_router,
     notifications_router,

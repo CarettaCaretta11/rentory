@@ -1108,3 +1108,31 @@ button {
     flex: 1 1 auto;
   }
 }
+
+/* Signup fields and legal pages (auth). The shared .form rules above do the rest. */
+.field {
+  display: grid;
+  gap: 4px;
+}
+.field > label {
+  font-weight: 600;
+}
+.field input:not([type='checkbox']) {
+  width: 100%;
+}
+.field p {
+  font-size: 14px;
+}
+.field label.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-weight: 400;
+}
+.field label.check input {
+  margin-top: 5px;
+}
+.legal h2 {
+  margin-top: 24px;
+  font-size: 18px;
+}

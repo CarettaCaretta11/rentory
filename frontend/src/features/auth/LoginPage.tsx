@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api } from '../../api/client'
 import type { Me } from './useMe'
 
@@ -12,6 +12,9 @@ export default function LoginPage() {
     <div className="page narrow">
       <h1>Log in</h1>
       <p className="muted">Real login form goes here (Dat, docs/tasks/dat.md).</p>
+      <p>
+        New to Rentory? <Link to="/signup">Sign up</Link>
+      </p>
       {import.meta.env.DEV && <DevLoginPicker />}
     </div>
   )

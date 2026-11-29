@@ -76,6 +76,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/reauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reauth
+         * @description Re-enter the password before ONE sensitive action on ONE target (SEC-POLICY-14).
+         *
+         *     The grant lasts 5 minutes and is spent by `consume_reauth()` in the endpoint that does
+         *     the action. Does not count as activity, so it never extends the session.
+         */
+        post: operations["reauth_api_v1_auth_reauth_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/signup/code": {
         parameters: {
             query?: never;
@@ -1021,6 +1044,15 @@ export interface components {
             /** Is Public */
             is_public: boolean;
         };
+        /** ReauthIn */
+        ReauthIn: {
+            /** Password */
+            password: string;
+            /** Action */
+            action: string;
+            /** Target */
+            target: string;
+        };
         /** RecipientOut */
         RecipientOut: {
             /** User Id */
@@ -1280,6 +1312,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    reauth_api_v1_auth_reauth_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReauthIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

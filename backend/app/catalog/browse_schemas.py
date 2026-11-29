@@ -62,6 +62,10 @@ class ItemSearch(BrowsePeriod):
     page: PositiveInt = 1
 
 
+class ItemDetailSearch(BrowsePeriod):
+    provider_id: PositiveInt | None = None
+
+
 class BrowseLabel(BaseModel):
     id: int
     name: str
@@ -81,6 +85,7 @@ class BrowseItem(BrowseLabel):
     provider_id: int
     provider_name: str
     category: BrowseLabel
+    tags: list[BrowseLabel]
     lending_target: LendingTarget
     representative_thumbnail_url: str | None
     quantity: int
@@ -90,5 +95,4 @@ class BrowseItem(BrowseLabel):
 class BrowseItemDetail(BrowseItem):
     description: str
     precautions: str | None
-    tags: list[BrowseLabel]
     counter: Counter | None

@@ -1,5 +1,7 @@
 """Read-only catalog queries scoped to active public providers and public items."""
 
+from collections import defaultdict
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -7,10 +9,10 @@ from app.catalog.browse_schemas import (
     BrowseItem,
     BrowseItemDetail,
     BrowseLabel,
-    BrowsePeriod,
     BrowseProvider,
     BrowseProviderDetail,
     BrowseTarget,
+    ItemDetailSearch,
     ItemSearch,
     ProviderSearch,
 )
@@ -77,9 +79,7 @@ def list_providers(db: Session, search: ProviderSearch) -> CatalogPage[BrowsePro
     )
 
 
-def _visible_tags(
-    db: Session, provider_id: int, item_type_id: int | None = None
-) -> list[BrowseLabel]:
+def _visible_tags(db: Session, provider_id: int) -> list[BrowseLabel]:
     tagged_items = (
         select(ItemTypeTag.tag_id)
         .join(ItemType, ItemType.id == ItemTypeTag.item_type_id)
@@ -89,14 +89,29 @@ def _visible_tags(
             ItemType.is_public.is_(True),
         )
     )
-    if item_type_id is not None:
-        tagged_items = tagged_items.where(ItemTypeTag.item_type_id == item_type_id)
     query = (
         select(Tag.id, Tag.name)
         .where(Tag.provider_id == provider_id, tagged_items.exists())
         .order_by(func.lower(Tag.name), Tag.id)
     )
     return [BrowseLabel(id=id_, name=name) for id_, name in db.execute(query)]
+
+
+def _tags_by_item(
+    db: Session, provider_id: int, item_ids: list[int]
+) -> dict[int, list[BrowseLabel]]:
+    if not item_ids:
+        return {}
+    rows = db.execute(
+        select(ItemTypeTag.item_type_id, Tag.id, Tag.name)
+        .join(Tag, Tag.id == ItemTypeTag.tag_id)
+        .where(ItemTypeTag.provider_id == provider_id, ItemTypeTag.item_type_id.in_(item_ids))
+        .order_by(ItemTypeTag.item_type_id, func.lower(Tag.name), Tag.id)
+    )
+    tags: dict[int, list[BrowseLabel]] = defaultdict(list)
+    for item_id, tag_id, name in rows:
+        tags[item_id].append(BrowseLabel(id=tag_id, name=name))
+    return tags
 
 
 def get_provider(db: Session, provider_id: int) -> BrowseProviderDetail:
@@ -130,6 +145,7 @@ def _item_out(
     quantity: int,
     has_period: bool,
     representative_id: int | None,
+    tags: list[BrowseLabel],
 ) -> BrowseItem:
     return BrowseItem(
         id=item.id,
@@ -137,6 +153,7 @@ def _item_out(
         provider_id=provider.id,
         provider_name=provider.name,
         category=BrowseLabel(id=category.id, name=category.name),
+        tags=tags,
         lending_target=item.lending_target,
         representative_thumbnail_url=representative_thumbnail_url(
             provider.id, item.id, representative_id
@@ -202,6 +219,7 @@ def list_items(db: Session, provider_id: int, search: ItemSearch) -> CatalogPage
     if not has_period:
         quantities = normal_quantities(db, provider_id=provider.id, item_type_ids=ids)
     representatives = representative_ids(db, provider.id, ids)
+    tags = _tags_by_item(db, provider.id, ids)
     return CatalogPage[BrowseItem](
         items=[
             _item_out(
@@ -211,6 +229,7 @@ def list_items(db: Session, provider_id: int, search: ItemSearch) -> CatalogPage
                 quantity=quantities.get(item.id, 0),
                 has_period=has_period,
                 representative_id=representatives.get(item.id),
+                tags=tags.get(item.id, []),
             )
             for item, category in rows
         ],
@@ -220,19 +239,22 @@ def list_items(db: Session, provider_id: int, search: ItemSearch) -> CatalogPage
     )
 
 
-def get_item(db: Session, item_id: int, period: BrowsePeriod) -> BrowseItemDetail:
-    row = db.execute(
+def get_item(db: Session, item_id: int, search: ItemDetailSearch) -> BrowseItemDetail:
+    query = (
         select(ItemType, Organization, Category)
         .join(Organization, Organization.id == ItemType.provider_id)
         .join(Category, Category.id == ItemType.category_id)
         .where(ItemType.id == item_id, ItemType.is_public.is_(True), *_PUBLIC_PROVIDER)
-    ).one_or_none()
+    )
+    if search.provider_id is not None:
+        query = query.where(ItemType.provider_id == search.provider_id)
+    row = db.execute(query).one_or_none()
     if row is None:
         raise CatalogNotFound
     item, provider, category = row
-    if period.start is not None and period.end is not None:
+    if search.start is not None and search.end is not None:
         quantities = availability_by_item_type(
-            db, item_type_ids=[item.id], start=period.start, end=period.end
+            db, item_type_ids=[item.id], start=search.start, end=search.end
         )
     else:
         quantities = normal_quantities(db, provider_id=provider.id, item_type_ids=[item.id])
@@ -242,13 +264,13 @@ def get_item(db: Session, item_id: int, period: BrowsePeriod) -> BrowseItemDetai
         provider,
         category,
         quantity=quantities.get(item.id, 0),
-        has_period=period.start is not None,
+        has_period=search.start is not None,
         representative_id=representative_id,
+        tags=_tags_by_item(db, provider.id, [item.id]).get(item.id, []),
     )
     return BrowseItemDetail(
         **summary.model_dump(),
         description=item.description,
         precautions=item.precautions,
-        tags=_visible_tags(db, provider.id, item.id),
         counter=get_lending_policy(db, provider.id).counter,
     )

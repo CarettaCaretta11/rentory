@@ -9,9 +9,9 @@ from app.catalog import browse_service
 from app.catalog.browse_schemas import (
     BrowseItem,
     BrowseItemDetail,
-    BrowsePeriod,
     BrowseProvider,
     BrowseProviderDetail,
+    ItemDetailSearch,
     ItemSearch,
     ProviderSearch,
 )
@@ -50,9 +50,9 @@ def list_items(
 
 @router.get("/items/{item_id}")
 def get_item(
-    item_id: PathId, _user: CurrentUser, db: DbSession, period: Annotated[BrowsePeriod, Query()]
+    item_id: PathId, _user: CurrentUser, db: DbSession, search: Annotated[ItemDetailSearch, Query()]
 ) -> BrowseItemDetail:
     try:
-        return browse_service.get_item(db, item_id, period)
+        return browse_service.get_item(db, item_id, search)
     except CatalogNotFound:
         raise HTTPException(404, "Not found") from None

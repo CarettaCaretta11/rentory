@@ -9,7 +9,7 @@ from sqlalchemy import event
 from app.catalog.models import AssetOperatingStatus, Category, ItemTypeTag, LendingTarget, Tag
 from app.catalog.photo_service import upload_photo
 from app.core import storage
-from app.orgs.models import OrgStatus
+from app.orgs.models import Organization, OrgKind, OrgStatus
 from app.orgs.schemas import Counter, LendingPolicy
 from app.reservations.models import ReservationAsset
 from tests.conftest import login
@@ -85,6 +85,8 @@ def test_visibility_and_counter(client, db, public_catalog, monkeypatch):
     assert detail["categories"] == [{"id": item.category_id, "name": "Camping"}]
     assert detail["tags"] == []
     assert client.get(f"{ITEMS}/{item.id}").json()["counter"] == counter.model_dump()
+    assert client.get(f"{ITEMS}/{item.id}", params={"provider_id": provider.id}).status_code == 200
+    assert client.get(f"{ITEMS}/{item.id}", params={"provider_id": other.id}).status_code == 404
     assert client.get(f"{ITEMS}/{hidden.id}", params={"reservation_id": 1}).status_code == 404
     for invalid in (other.id, data["borrower"].id, 999999):
         assert client.get(f"{PROVIDERS}/{invalid}").status_code == 404
@@ -141,6 +143,68 @@ def test_item_search_filters_tag_and_sort(client, db, public_catalog):
     assert search(tag=[data["other_tag"].id]) == []
     assert search(target="individual") == [item.id]
     assert search(target="organization") == [item.id, another.id]
+    db.add_all([_asset(item, "L5-filter-1"), _asset(another, "L5-filter-2")])
+    db.flush()
+    assert search(
+        q="CANVAS",
+        category=item.category_id,
+        tag=[data["tag_a"].id, data["tag_b"].id],
+        target="individual",
+        **PERIOD,
+    ) == [item.id]
+
+
+def test_provider_search_paginates_after_filtering_and_name_order(client, db, public_catalog):
+    data, _ = public_catalog
+    providers = [
+        Organization(
+            kind=OrgKind.PROVIDER,
+            status=OrgStatus.ACTIVE,
+            is_public=True,
+            name="Shared name" if i % 2 else "shared NAME",
+            description="Equipment counter",
+        )
+        for i in range(21)
+    ]
+    db.add_all(providers)
+    db.flush()
+    login(client, data["users"]["outsider"])
+    query = {"q": "  EQUIPMENT COuNTER "}
+    first = client.get(PROVIDERS, params=query).json()
+    second = client.get(PROVIDERS, params={**query, "page": 2}).json()
+    assert first["total"] == second["total"] == 21
+    assert first["page_size"] == second["page_size"] == 20
+    assert [row["id"] for row in first["items"]] == sorted(row.id for row in providers)[:20]
+    assert [row["id"] for row in second["items"]] == [max(row.id for row in providers)]
+
+
+def test_item_tags_are_batched_and_match_detail(client, db, public_catalog):
+    data, item = public_catalog
+    another = _item_type(data, name="Sleeping bag", is_public=True)
+    db.add(another)
+    db.flush()
+    _tag(db, item, data["tag_a"], data["tag_b"])
+    connection = db.connection()
+    tag_queries = []
+
+    def record_queries(_conn, _cursor, sql, _params, _ctx, _many):
+        if "FROM item_type_tags" in sql:
+            tag_queries.append(sql)
+
+    login(client, data["users"]["outsider"])
+    event.listen(connection, "before_cursor_execute", record_queries)
+    try:
+        response = client.get(_provider_items(item.provider_id))
+    finally:
+        event.remove(connection, "before_cursor_execute", record_queries)
+    assert response.status_code == 200
+    assert len(tag_queries) == 1
+    rows = {row["id"]: row for row in response.json()["items"]}
+    assert rows[another.id]["tags"] == []
+    assert rows[item.id]["tags"] == [
+        {"id": tag.id, "name": tag.name} for tag in (data["tag_a"], data["tag_b"])
+    ]
+    assert client.get(f"{ITEMS}/{item.id}").json()["tags"] == rows[item.id]["tags"]
 
 
 @pytest.mark.parametrize(
@@ -220,6 +284,7 @@ def test_period_filters_before_paging_and_does_not_expose_assignments(
         "provider_id",
         "provider_name",
         "category",
+        "tags",
         "lending_target",
         "quantity",
         "quantity_basis",

@@ -2,6 +2,7 @@
 
 save_upload(file: BinaryIO | UploadFile) -> FileRef validates and stores the
 bytes from the input's current position without closing the caller's stream.
+JPEG, PNG, and WebP uploads are limited to 16 MiB and 40,000,000 pixels.
 FileRef is an opaque string of at most 255 characters. Store it on the feature's
 association row and never accept it as proof of permission.
 
@@ -60,6 +61,7 @@ from app.core.config import settings
 
 FileRef = str
 MAX_UPLOAD_BYTES = 16 * 1024 * 1024
+MAX_IMAGE_PIXELS = 40_000_000
 _CHUNK_SIZE = 1024 * 1024
 _REF_PATTERN = re.compile(r"[0-9a-f]{32}\.(jpg|png|webp)")
 _FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
@@ -88,6 +90,42 @@ def _signature(header: bytes) -> str:
     raise InvalidUploadError("Upload a JPEG, PNG, or WebP image.")
 
 
+def _check_image_resolution(width: int, height: int) -> None:
+    if width * height > MAX_IMAGE_PIXELS:
+        raise InvalidUploadError("Images must contain 40,000,000 pixels or fewer.")
+
+
+def _webp_resolution(header: bytes) -> tuple[int, int]:
+    """Read the canvas from the first RIFF chunk, before creating the WebP decoder."""
+    chunk = header[12:16]
+    if chunk == b"VP8X" and len(header) >= 30:
+        return int.from_bytes(header[24:27], "little") + 1, (
+            int.from_bytes(header[27:30], "little") + 1
+        )
+    if chunk == b"VP8L" and len(header) >= 25 and header[20] == 0x2F:
+        bits = int.from_bytes(header[21:25], "little")
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    if chunk == b"VP8 " and len(header) >= 30 and header[23:26] == b"\x9d\x01\x2a":
+        return int.from_bytes(header[26:28], "little") & 0x3FFF, (
+            int.from_bytes(header[28:30], "little") & 0x3FFF
+        )
+    raise InvalidUploadError("The image is corrupt or incomplete.")
+
+
+@contextmanager
+def open_image(stream: BinaryIO, *, formats: list[str] | None = None) -> Iterator[Image.Image]:
+    """Open an image for validation or resizing with the resolution limit applied."""
+    stream.seek(0)
+    header = stream.read(30)
+    stream.seek(0)
+    # Pillow's WebP decoder allocates its canvas during Image.open().
+    if header.startswith(b"RIFF") and header[8:12] == b"WEBP":
+        _check_image_resolution(*_webp_resolution(header))
+    with Image.open(stream, formats=formats if formats is not None else list(_FORMATS)) as image:
+        _check_image_resolution(*image.size)
+        yield image
+
+
 def _validate(path: Path) -> str:
     with path.open("rb") as stream:
         expected = _signature(stream.read(12))
@@ -98,16 +136,15 @@ def _validate(path: Path) -> str:
             stream.seek(-len(_PNG_END), os.SEEK_END)
             if stream.read(len(_PNG_END)) != _PNG_END:
                 raise InvalidUploadError("The image is corrupt or incomplete.")
-        stream.seek(0)
         try:
-            with Image.open(stream, formats=[expected]) as image:
+            with open_image(stream, formats=[expected]) as image:
                 image.verify()
-            stream.seek(0)
-            with Image.open(stream, formats=[expected]) as image:
+            with open_image(stream, formats=[expected]) as image:
                 # Decode all frames to reject truncated or corrupt animated images too.
                 pixels = 0
                 for frame in range(getattr(image, "n_frames", 1)):
                     image.seek(frame)
+                    _check_image_resolution(*image.size)
                     pixels += image.width * image.height
                     if Image.MAX_IMAGE_PIXELS is not None and pixels > Image.MAX_IMAGE_PIXELS:
                         raise InvalidUploadError("The image is too large to decode safely.")

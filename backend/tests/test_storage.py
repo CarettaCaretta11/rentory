@@ -28,6 +28,13 @@ def _image(fmt="PNG"):
     return file.getvalue()
 
 
+def _png_at_resolution(size):
+    file = BytesIO()
+    with Image.new("1", size) as image:
+        image.save(file, format="PNG")
+    return file.getvalue()
+
+
 def _jpeg_at_size(size):
     data = _image("JPEG")
     remaining = size - len(data)
@@ -126,6 +133,65 @@ def test_decoding_pixel_limit(storage_root, monkeypatch):
     with pytest.raises(storage.InvalidUploadError, match="decode safely"):
         storage.save_upload(BytesIO(data))
     assert not list(storage_root.iterdir())
+
+
+def test_exact_resolution_limit_is_accepted(storage_root):
+    data = _png_at_resolution((8000, 5000))
+    ref = storage.save_upload(BytesIO(data))
+    assert (storage_root / ref).read_bytes() == data
+    assert list(storage_root.iterdir()) == [storage_root / ref]
+
+
+@pytest.mark.parametrize("size", [(8001, 5000), (9400, 9400)])
+def test_oversized_resolution_rejected_before_decode_and_cleaned_up(
+    storage_root, monkeypatch, size
+):
+    data = _png_at_resolution(size)
+    assert len(data) < storage.MAX_UPLOAD_BYTES
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", None)
+
+    def fail_decode(_image, *_args, **_kwargs):
+        pytest.fail("An oversized image must be rejected before pixel decoding")
+
+    monkeypatch.setattr("PIL.PngImagePlugin.PngImageFile.load", fail_decode)
+    with pytest.raises(storage.InvalidUploadError, match="40,000,000 pixels"):
+        storage.save_upload(BytesIO(data))
+    assert not list(storage_root.iterdir())
+
+
+@pytest.mark.parametrize("chunk", [b"VP8 ", b"VP8L", b"VP8X"])
+def test_webp_resolution_is_checked_before_opening_the_decoder(storage_root, monkeypatch, chunk):
+    width, height = 8001, 5000
+    if chunk == b"VP8 ":
+        dimensions = width.to_bytes(2, "little") + height.to_bytes(2, "little")
+        canvas = b"\0\0\0\x9d\x01\x2a" + dimensions
+    elif chunk == b"VP8L":
+        canvas = b"\x2f" + ((width - 1) | ((height - 1) << 14)).to_bytes(4, "little")
+    else:
+        canvas = bytes(4) + (width - 1).to_bytes(3, "little") + (height - 1).to_bytes(3, "little")
+    header = chunk + len(canvas).to_bytes(4, "little") + canvas
+    data = b"RIFF" + (4 + len(header)).to_bytes(4, "little") + b"WEBP" + header
+
+    def fail_open(*_args, **_kwargs):
+        pytest.fail("An oversized WebP must be rejected before opening the decoder")
+
+    monkeypatch.setattr(Image, "open", fail_open)
+    with pytest.raises(storage.InvalidUploadError, match="40,000,000 pixels"):
+        storage.save_upload(BytesIO(data))
+    assert not list(storage_root.iterdir())
+
+
+@pytest.mark.parametrize("extended", [False, True])
+def test_lossless_and_extended_webp_remain_supported(storage_root, extended):
+    output = BytesIO()
+    with Image.new("RGB", (32, 32), "blue") as image:
+        exif = Image.Exif()
+        exif[274] = 1
+        image.save(output, format="WEBP", lossless=True, exif=exif.tobytes() if extended else b"")
+    data = output.getvalue()
+    assert data[12:16] == (b"VP8X" if extended else b"VP8L")
+    ref = storage.save_upload(BytesIO(data))
+    assert (storage_root / ref).read_bytes() == data
 
 
 def test_exact_byte_limit_and_one_byte_over(storage_root):

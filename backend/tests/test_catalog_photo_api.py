@@ -18,7 +18,7 @@ from tests.conftest import login
 from tests.test_catalog_api import _asset, _item_type, _reservation
 from tests.test_catalog_api import catalog_api_data as catalog_api_data
 from tests.test_catalog_models import _category, _provider
-from tests.test_storage import _image, _jpeg_at_size
+from tests.test_storage import _image, _jpeg_at_size, _png_at_resolution
 
 
 @pytest.fixture(autouse=True)
@@ -146,6 +146,31 @@ def test_public_visibility_and_transaction_access_are_rechecked(client, db, cata
     db.delete(membership)
     db.flush()
     assert client.get(photo["content_url"] + scoped).status_code == 404
+
+
+def test_oversized_photo_upload_and_legacy_thumbnail_are_rejected(
+    client, db, catalog_photos, private_storage, monkeypatch
+):
+    data, item, _ = catalog_photos
+    login(client, data["users"]["operator"])
+    oversized = _png_at_resolution((9400, 9400))
+    assert len(oversized) < storage.MAX_UPLOAD_BYTES
+    rejected = _upload(client, item, oversized)
+    assert rejected.status_code == 422
+    assert "40,000,000 pixels" in rejected.json()["detail"]
+    assert client.get(_path(item)).json() == []
+    assert not list(private_storage.iterdir())
+
+    saved = _upload(client, item).json()
+    photo = db.get(ItemTypePhoto, saved["id"])
+    (private_storage / photo.file_ref).write_bytes(oversized)
+
+    def fail_decode(*_args, **_kwargs):
+        pytest.fail("An oversized legacy thumbnail must be rejected before decoding")
+
+    monkeypatch.setattr("app.catalog.photo_router.ImageOps.exif_transpose", fail_decode)
+    assert client.get(saved["content_url"] + "/thumbnail").status_code == 404
+    assert client.get(saved["content_url"]).content == oversized
 
 
 def test_thumbnail_tracks_representative_and_handles_missing_file(

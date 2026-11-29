@@ -21,7 +21,10 @@ const maxFileSize = 16 * 1024 * 1024
 const photoLimit = 5
 
 function messageFor(error: unknown) {
-  if (error instanceof ApiError && Array.isArray(error.detail)) return 'Choose a valid image file.'
+  if (error instanceof ApiError) {
+    if (typeof error.detail === 'string') return error.detail
+    if (Array.isArray(error.detail)) return 'Choose a valid image file.'
+  }
   return error instanceof Error ? error.message : 'Could not save the photo.'
 }
 
@@ -372,7 +375,7 @@ export default function ItemTypePhotos({
                   ? 'Maximum of five photos reached. Remove one to add another.'
                   : uploading
                     ? `${remaining} upload slots remaining during this batch.`
-                    : `${slots} ${slots === 1 ? 'slot' : 'slots'} remaining. JPEG, PNG, or WebP. Up to 16 MiB per file.`}
+                    : `${slots} ${slots === 1 ? 'slot' : 'slots'} remaining. JPEG, PNG or WebP. Up to 16 MiB and 40 megapixels per photo.`}
               </small>
               {!uploading && awaitingUpload > slots && (
                 <p className="muted">

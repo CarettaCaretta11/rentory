@@ -170,7 +170,7 @@ def serve_thumbnail(
     try:
         photo_service.require_photo_view(db, provider_id, item_type_id, user.id, reservation_id)
         photo = photo_service.get_photo(db, provider_id, item_type_id, photo_id)
-        with storage.open(photo.file_ref) as stored, Image.open(stored.stream) as image:
+        with storage.open(photo.file_ref) as stored, storage.open_image(stored.stream) as image:
             # JPEG can decode at a reduced scale. EXIF may swap width and height.
             image.draft("RGB", (256, 256))
             ImageOps.exif_transpose(image, in_place=True)

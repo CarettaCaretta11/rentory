@@ -3,7 +3,9 @@ import AppLayout from './layout/AppLayout'
 import LoginPage from './features/auth/LoginPage'
 import SignupPage from './features/auth/SignupPage'
 import { PrivacyPage, TermsPage } from './features/auth/LegalPages'
+import BrowseItemDetailPage from './features/catalog/BrowseItemDetailPage'
 import ProvidersPage from './features/catalog/ProvidersPage'
+import ProviderDetailPage from './features/catalog/ProviderDetailPage'
 import ItemTypeManagementPage from './features/catalog/ItemTypeManagementPage'
 import MyReservationsPage from './features/reservations/MyReservationsPage'
 import OrgsPage from './features/orgs/OrgsPage'
@@ -25,6 +27,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/providers" replace /> },
       { path: 'providers', element: <ProvidersPage /> },
+      { path: 'providers/:providerId', element: <ProviderDetailPage /> },
+      { path: 'providers/:providerId/items/:itemId', element: <BrowseItemDetailPage /> },
       { path: 'catalog/manage', element: <ItemTypeManagementPage /> },
       { path: 'reservations', element: <MyReservationsPage /> },
       { path: 'orgs', element: <OrgsPage /> },

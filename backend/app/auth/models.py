@@ -88,3 +88,22 @@ class AuthFailure(Base):
     email: Mapped[str] = mapped_column(String(254), index=True)
     kind: Mapped[str] = mapped_column(String(20))  # "signup_code" now, "password" in D2
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ReauthGrant(Base):
+    """Proof that a session re-entered its password for ONE action on ONE target (D4).
+
+    Valid 5 minutes, usable once (SEC-POLICY-14, AUTH-SESSION-10/12).
+    """
+
+    __tablename__ = "reauth_grants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(
+        ForeignKey("user_sessions.id", ondelete="CASCADE"), index=True
+    )
+    action: Mapped[str] = mapped_column(String(50))  # e.g. "org.application.approve"
+    target: Mapped[str] = mapped_column(String(100))  # e.g. the application id, as text
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

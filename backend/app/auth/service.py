@@ -15,6 +15,7 @@ from zxcvbn import zxcvbn
 from app.auth.models import (
     AccountState,
     AuthFailure,
+    ReauthGrant,
     SignupCode,
     SignupTicket,
     User,
@@ -468,3 +469,63 @@ def complete_signup(
         db.rollback()
         raise taken from None
     return user
+
+
+# --- Re-authentication for sensitive actions (SEC-POLICY-14, AUTH-SESSION-10/12) -----------
+
+REAUTH_TTL = timedelta(minutes=5)
+
+
+def grant_reauth(
+    db: Session, session: UserSession, *, password: str, action: str, target: str
+) -> None:
+    """Check the password again and record a grant for this session + action + target. Commits.
+
+    Wrong passwords share the login failure count and its 60 s restriction (SEC-POLICY-11).
+    Nothing here touches the session's activity or expiry times (AUTH-SESSION-12).
+    """
+    user = db.get(User, session.user_id)
+    if not check_password_limited(db, user.email, user, password):
+        raise FieldError("password", "Wrong password.")
+    clear_password_failures(db, user.email)
+    now = utcnow()
+    db.add(
+        ReauthGrant(
+            session_id=session.id,
+            action=action,
+            target=target,
+            created_at=now,
+            expires_at=now + REAUTH_TTL,
+        )
+    )
+    db.commit()
+
+
+def consume_reauth(db: Session, session: UserSession, action: str, target: str | int) -> None:
+    """Call this right before a sensitive write. Other areas: this is the function to import.
+
+        consume_reauth(db, sess, "org.application.approve", application.id)
+
+    Raises HTTPException(403, "reauth_required") unless this session re-authenticated for
+    exactly this action + target in the last 5 minutes. A grant works once: it is marked used
+    here. Does NOT commit, so it is saved by the same commit as your write (and if your write
+    rolls back, the grant is still usable).
+    """
+    now = utcnow()
+    grant = db.scalar(
+        select(ReauthGrant)
+        .where(
+            ReauthGrant.session_id == session.id,
+            ReauthGrant.action == action,
+            ReauthGrant.target == str(target),
+            ReauthGrant.used_at.is_(None),
+            ReauthGrant.expires_at > now,  # expiry excluded (SEC-POLICY-19)
+        )
+        .order_by(ReauthGrant.id.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if grant is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "reauth_required")
+    grant.used_at = now
+    db.flush()

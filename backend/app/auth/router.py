@@ -8,10 +8,11 @@ reset, TOTP setup, recovery codes, re-auth, session list.
 from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import select
 
-from app.auth.deps import CurrentSession, CurrentUser
+from app.auth.deps import CurrentSession, CurrentUser, UntouchedSession
 from app.auth.models import User
 from app.auth.schemas import (
     LoginIn,
+    ReauthIn,
     SignupCodeIn,
     SignupCompleteIn,
     SignupTicketOut,
@@ -22,6 +23,7 @@ from app.auth.service import (
     FieldError,
     complete_signup,
     create_session,
+    grant_reauth,
     issue_signup_code,
     log_in,
     revoke_session,
@@ -69,6 +71,19 @@ def login(body: LoginIn, db: DbSession, response: Response) -> User:
 def logout(sess: CurrentSession, db: DbSession, response: Response) -> None:
     revoke_session(db, sess)  # server-side revoke, not just clearing the cookie (AUTH-SESSION-07)
     response.delete_cookie(settings.session_cookie_name, path="/")
+
+
+@router.post("/reauth", status_code=status.HTTP_204_NO_CONTENT)
+def reauth(body: ReauthIn, sess: UntouchedSession, db: DbSession) -> None:
+    """Re-enter the password before ONE sensitive action on ONE target (SEC-POLICY-14).
+
+    The grant lasts 5 minutes and is spent by `consume_reauth()` in the endpoint that does
+    the action. Does not count as activity, so it never extends the session.
+    """
+    try:
+        grant_reauth(db, sess, password=body.password, action=body.action, target=body.target)
+    except FieldError as e:
+        raise field_error(e) from None
 
 
 @router.post("/signup/code", status_code=status.HTTP_202_ACCEPTED)

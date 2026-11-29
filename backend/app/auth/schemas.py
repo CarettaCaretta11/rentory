@@ -41,3 +41,9 @@ class SignupCompleteIn(BaseModel):
     student_id: str = Field(max_length=200)
     password: str = Field(max_length=1000)
     accept_terms: bool = False  # missing or false -> 400 from the service, not a 422
+
+
+class ReauthIn(BaseModel):
+    password: str = Field(max_length=1000)
+    action: str = Field(min_length=1, max_length=50)
+    target: str = Field(min_length=1, max_length=100)

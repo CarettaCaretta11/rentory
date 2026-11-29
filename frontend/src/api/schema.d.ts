@@ -892,6 +892,8 @@ export interface components {
             /** Provider Name */
             provider_name: string;
             category: components["schemas"]["BrowseLabel"];
+            /** Tags */
+            tags: components["schemas"]["BrowseLabel"][];
             lending_target: components["schemas"]["LendingTarget"];
             /** Representative Thumbnail Url */
             representative_thumbnail_url: string | null;
@@ -914,6 +916,8 @@ export interface components {
             /** Provider Name */
             provider_name: string;
             category: components["schemas"]["BrowseLabel"];
+            /** Tags */
+            tags: components["schemas"]["BrowseLabel"][];
             lending_target: components["schemas"]["LendingTarget"];
             /** Representative Thumbnail Url */
             representative_thumbnail_url: string | null;
@@ -928,8 +932,6 @@ export interface components {
             description: string;
             /** Precautions */
             precautions: string | null;
-            /** Tags */
-            tags: components["schemas"]["BrowseLabel"][];
             counter: components["schemas"]["Counter"] | null;
         };
         /** BrowseLabel */
@@ -2729,6 +2731,7 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
+                provider_id?: number | null;
             };
             header?: never;
             path: {

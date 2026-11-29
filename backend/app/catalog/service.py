@@ -115,9 +115,7 @@ def _tag_ids_by_type(
     return result
 
 
-def _normal_quantities(
-    db: Session, *, provider_id: int, item_type_ids: list[int]
-) -> dict[int, int]:
+def normal_quantities(db: Session, *, provider_id: int, item_type_ids: list[int]) -> dict[int, int]:
     if not item_type_ids:
         return {}
     rows = db.execute(
@@ -132,7 +130,7 @@ def _normal_quantities(
     return {item_type_id: quantity for item_type_id, quantity in rows}
 
 
-def _representative_ids(db: Session, provider_id: int, item_type_ids: list[int]) -> dict[int, int]:
+def representative_ids(db: Session, provider_id: int, item_type_ids: list[int]) -> dict[int, int]:
     if not item_type_ids:
         return {}
     rows = db.execute(
@@ -145,18 +143,20 @@ def _representative_ids(db: Session, provider_id: int, item_type_ids: list[int])
     return {item_type_id: photo_id for item_type_id, photo_id in rows}
 
 
+def representative_thumbnail_url(
+    provider_id: int, item_type_id: int, photo_id: int | None
+) -> str | None:
+    if photo_id is None:
+        return None
+    return f"/api/v1/providers/{provider_id}/item-types/{item_type_id}/photos/{photo_id}/thumbnail"
+
+
 def _item_type_out(
     item_type: ItemType,
     tag_ids: list[int],
     normal_quantity: int,
     representative_id: int | None = None,
 ) -> ItemTypeOut:
-    thumbnail_url = None
-    if representative_id is not None:
-        thumbnail_url = (
-            f"/api/v1/providers/{item_type.provider_id}/item-types/{item_type.id}"
-            f"/photos/{representative_id}/thumbnail"
-        )
     return ItemTypeOut(
         id=item_type.id,
         name=item_type.name,
@@ -167,7 +167,9 @@ def _item_type_out(
         lending_target=item_type.lending_target,
         is_public=item_type.is_public,
         normal_quantity=normal_quantity,
-        representative_thumbnail_url=thumbnail_url,
+        representative_thumbnail_url=representative_thumbnail_url(
+            item_type.provider_id, item_type.id, representative_id
+        ),
     )
 
 
@@ -184,17 +186,15 @@ def list_item_types(db: Session, *, provider_id: int, page: int) -> ItemTypePage
     ).all()
     item_type_ids = [row.id for row in rows]
     tags_by_type = _tag_ids_by_type(db, provider_id, item_type_ids)
-    quantities_by_type = _normal_quantities(
-        db, provider_id=provider_id, item_type_ids=item_type_ids
-    )
-    representative_ids = _representative_ids(db, provider_id, item_type_ids)
+    quantities_by_type = normal_quantities(db, provider_id=provider_id, item_type_ids=item_type_ids)
+    representatives = representative_ids(db, provider_id, item_type_ids)
     return ItemTypePage(
         items=[
             _item_type_out(
                 row,
                 tags_by_type[row.id],
                 quantities_by_type.get(row.id, 0),
-                representative_ids.get(row.id),
+                representatives.get(row.id),
             )
             for row in rows
         ],
@@ -214,8 +214,8 @@ def get_item_type(db: Session, *, provider_id: int, item_type_id: int) -> ItemTy
     if item_type is None:
         raise CatalogNotFound
     tag_ids = _tag_ids_by_type(db, provider_id, [item_type.id])[item_type.id]
-    quantity = _normal_quantities(db, provider_id=provider_id, item_type_ids=[item_type.id])
-    representative_id = _representative_ids(db, provider_id, [item_type.id]).get(item_type.id)
+    quantity = normal_quantities(db, provider_id=provider_id, item_type_ids=[item_type.id])
+    representative_id = representative_ids(db, provider_id, [item_type.id]).get(item_type.id)
     return _item_type_out(item_type, tag_ids, quantity.get(item_type.id, 0), representative_id)
 
 
@@ -329,8 +329,8 @@ def update_item_type(
     _commit_change(db)
     db.refresh(item_type)
     tag_ids_out = _tag_ids_by_type(db, provider_id, [item_type.id])[item_type.id]
-    quantity = _normal_quantities(db, provider_id=provider_id, item_type_ids=[item_type.id])
-    representative_id = _representative_ids(db, provider_id, [item_type.id]).get(item_type.id)
+    quantity = normal_quantities(db, provider_id=provider_id, item_type_ids=[item_type.id])
+    representative_id = representative_ids(db, provider_id, [item_type.id]).get(item_type.id)
     return _item_type_out(item_type, tag_ids_out, quantity.get(item_type.id, 0), representative_id)
 
 
@@ -356,8 +356,8 @@ def set_item_type_publication(
     _commit_change(db)
     db.refresh(item_type)
     tag_ids = _tag_ids_by_type(db, provider_id, [item_type.id])[item_type.id]
-    quantity = _normal_quantities(db, provider_id=provider_id, item_type_ids=[item_type.id])
-    representative_id = _representative_ids(db, provider_id, [item_type.id]).get(item_type.id)
+    quantity = normal_quantities(db, provider_id=provider_id, item_type_ids=[item_type.id])
+    representative_id = representative_ids(db, provider_id, [item_type.id]).get(item_type.id)
     return _item_type_out(item_type, tag_ids, quantity.get(item_type.id, 0), representative_id)
 
 

@@ -2,6 +2,8 @@
 # request (SEC-POLICY-13 deviation). See docs/decisions.md.
 """App settings, read from environment variables (or the repo-root .env file)."""
 
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +14,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://rentory:rentory@localhost:5432/rentory"
     test_database_url: str = "postgresql+psycopg://rentory:rentory@localhost:5432/rentory_test"
+    storage_root: Path = Path(__file__).resolve().parents[2] / "storage"
 
     # Email: in dev everything goes to Mailpit (http://localhost:8025)
     smtp_host: str = "localhost"

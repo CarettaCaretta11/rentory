@@ -4,6 +4,8 @@ import { ApiError, api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { useActiveOrg } from '../orgs'
 import AssetInventoryPanel from './AssetInventoryPanel'
+import CatalogActionMenu from './CatalogActionMenu'
+import ItemTypePhotos, { CatalogPhotoImage, CatalogPhotoPreview } from './ItemTypePhotos'
 import CatalogNamePicker from './CatalogNamePicker'
 import { CharacterCount, FieldError, RequiredMark, AutoTextarea } from './CatalogFormFields'
 
@@ -124,6 +126,12 @@ export default function ItemTypeManagementPage() {
   const [categoryError, setCategoryError] = useState('')
   const [tagError, setTagError] = useState('')
   const [tab, setTab] = useState<CatalogTab>('item-types')
+  const [representativePreview, setRepresentativePreview] = useState<{
+    providerId: number
+    url: string
+    label: string
+  } | null>(null)
+  const [photoItem, setPhotoItem] = useState<{ providerId: number; item: ItemType } | null>(null)
   const [modal, setModal] = useState<CatalogModal | null>(null)
   const [originalValues, setOriginalValues] = useState<ItemTypeValues>(emptyValues)
   const [pickerReset, setPickerReset] = useState(0)
@@ -372,7 +380,7 @@ export default function ItemTypeManagementPage() {
 
   return (
     <section className="catalog-page">
-      <div className="catalog-heading">
+      <div className="catalog-heading catalog-provider-heading">
         <div>
           <h1>Catalog management</h1>
           <p className="muted">Manage items, inventory, categories and tags.</p>
@@ -383,6 +391,8 @@ export default function ItemTypeManagementPage() {
             value={activeProviderId}
             onChange={(event) => {
               setProviderId(Number(event.target.value))
+              setPhotoItem(null)
+              setRepresentativePreview(null)
               setSelectedId(null)
               setModal(null)
               setValues({ ...emptyValues, category_id: defaultCategoryId })
@@ -470,47 +480,65 @@ export default function ItemTypeManagementPage() {
                   {errorMessage(itemTypes.error)}
                 </p>
               )}
-              <div className="catalog-table-wrap">
-                <table className="catalog-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Item</th>
-                      <th scope="col" title="Counts assets in normal operating condition">
-                        Normal units
-                      </th>
-                      <th scope="col">Visibility</th>
-                      <th scope="col">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(itemTypes.data?.items ?? []).map((item) => (
-                      <tr key={item.id}>
-                        <td className="catalog-item-name">{item.name}</td>
-                        <td className="catalog-quantity">{item.normal_quantity}</td>
-                        <td>
-                          <span
-                            className={`visibility-badge ${item.is_public ? 'is-public' : 'is-private'}`}
-                          >
-                            {item.is_public ? 'Public' : 'Private'}
-                          </span>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="text-button"
-                            onClick={() => chooseItem(item)}
-                            aria-label={`Edit ${item.name}`}
-                          >
-                            Edit
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ul className="catalog-item-grid">
+                {(itemTypes.data?.items ?? []).map((item) => (
+                  <li className="catalog-item-card" key={item.id}>
+                    {item.representative_thumbnail_url ? (
+                      <button
+                        type="button"
+                        className="catalog-item-photo-button"
+                        aria-label={`Preview cover photo for ${item.name}`}
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          const url = item.representative_thumbnail_url
+                          if (url) {
+                            setRepresentativePreview({
+                              providerId: activeProviderId,
+                              url: url.replace(/\/thumbnail(?=\?|$)/, ''),
+                              label: `Cover photo for ${item.name}`,
+                            })
+                          }
+                        }}
+                      >
+                        <CatalogPhotoImage url={item.representative_thumbnail_url} alt="" />
+                      </button>
+                    ) : (
+                      <div className="catalog-item-photo-button">
+                        <CatalogPhotoImage url={null} alt="No cover photo" />
+                      </div>
+                    )}
+                    <div className="catalog-item-card-details">
+                      <h3>{item.name}</h3>
+                      <CatalogActionMenu
+                        subject={item.name}
+                        actions={[
+                          {
+                            label: 'Edit item',
+                            icon: 'M4 12v4h4l8-8-4-4zM10 6l4 4',
+                            onSelect: () => chooseItem(item),
+                          },
+                          {
+                            label: 'Edit photos',
+                            icon: 'M3 4h14v12H3zM3 13l4-4 4 4 2-2 4 4M13 8h.01',
+                            onSelect: () => setPhotoItem({ providerId: activeProviderId, item }),
+                          },
+                        ]}
+                      />
+                      <div className="catalog-item-card-meta">
+                        <span>
+                          {item.normal_quantity} normal{' '}
+                          {item.normal_quantity === 1 ? 'unit' : 'units'}
+                        </span>
+                        <span
+                          className={`visibility-badge ${item.is_public ? 'is-public' : 'is-private'}`}
+                        >
+                          {item.is_public ? 'Public' : 'Private'}
+                        </span>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
               {!itemTypes.isPending && !itemTypes.isError && !itemTypes.data?.items.length && (
                 <p className="muted">No items yet.</p>
               )}
@@ -534,6 +562,21 @@ export default function ItemTypeManagementPage() {
                 </button>
               </div>
             </>
+          )}
+          {tab === 'item-types' && representativePreview?.providerId === activeProviderId && (
+            <CatalogPhotoPreview
+              photos={[representativePreview]}
+              onClose={() => setRepresentativePreview(null)}
+            />
+          )}
+          {tab === 'item-types' && photoItem?.providerId === activeProviderId && (
+            <ItemTypePhotos
+              key={`${activeProviderId}-${photoItem.item.id}`}
+              providerId={activeProviderId}
+              itemId={photoItem.item.id}
+              itemName={photoItem.item.name}
+              onClose={() => setPhotoItem(null)}
+            />
           )}
           {tab === 'inventory' && (
             <AssetInventoryPanel key={activeProviderId} providerId={activeProviderId} />

@@ -38,23 +38,25 @@ def require_photo_view(
     if provider is None or provider.kind != OrgKind.PROVIDER:
         raise CatalogNotFound
 
-    if provider.status == OrgStatus.ACTIVE:
-        if provider.is_public and item.is_public:
-            return
-        if (
-            db.scalar(
-                select(Membership.id).where(
-                    Membership.organization_id == provider_id,
-                    Membership.user_id == user_id,
-                    Membership.role.in_(PROVIDER_ROLES),
-                )
-            )
-            is not None
-        ):
-            return
+    if provider.status == OrgStatus.ACTIVE and provider.is_public and item.is_public:
+        return
 
-    # ITEM-SEARCH-07: hidden catalog material is only available within the scope of
-    # a matching transaction. Recheck the borrower's current organization role.
+    # BR-ORG-02: current provider staff retain read access to their own retained material.
+    # Photo routes require CurrentUser, and writes still require an active provider.
+    if (
+        db.scalar(
+            select(Membership.id).where(
+                Membership.organization_id == provider_id,
+                Membership.user_id == user_id,
+                Membership.role.in_(PROVIDER_ROLES),
+            )
+        )
+        is not None
+    ):
+        return
+
+    # ITEM-SEARCH-07: borrowers can also read within a matching transaction.
+    # Recheck their current organization role.
     if (
         reservation_id is not None
         and db.scalar(

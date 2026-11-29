@@ -9,10 +9,11 @@ from PIL import Image
 from sqlalchemy import delete, event, select
 from sqlalchemy.orm import Session
 
+from app.auth.models import AccountState
 from app.catalog import photo_service
 from app.catalog.models import Asset, Category, ItemType, ItemTypePhoto
 from app.core import storage
-from app.orgs.models import Membership, Organization, Role
+from app.orgs.models import Membership, Organization, OrgStatus, Role
 from app.reservations.models import Reservation
 from tests.conftest import login
 from tests.test_catalog_api import _asset, _item_type, _reservation
@@ -146,6 +147,61 @@ def test_public_visibility_and_transaction_access_are_rechecked(client, db, cata
     db.delete(membership)
     db.flush()
     assert client.get(photo["content_url"] + scoped).status_code == 404
+
+
+@pytest.mark.parametrize("status", [OrgStatus.PENDING_APPROVAL, OrgStatus.TERMINATED])
+def test_retained_photo_reads_require_current_provider_staff_or_transaction(
+    client, db, catalog_photos, status
+):
+    data, item, other = catalog_photos
+    provider = data["provider"]
+    admin = data["users"]["admin"]
+    operator = data["users"]["operator"]
+    unrelated = data["users"]["wrong_role"]
+    borrower = data["users"]["outsider"]
+    db.add_all(
+        [
+            Membership(
+                user_id=unrelated.id, organization_id=other.provider_id, role=Role.PROVIDER_ADMIN
+            ),
+            Membership(user_id=borrower.id, organization_id=data["borrower"].id, role=Role.EDITOR),
+        ]
+    )
+    reservation = _reservation(db, data, item, borrower)
+    login(client, admin)
+    response = _upload(client, item)
+    assert response.status_code == 201
+    original = response.json()["content_url"]
+    reads = (_path(item), original, original + "/thumbnail")
+
+    for user in (admin, operator):
+        login(client, user)
+        assert [client.get(url).status_code for url in reads] == [200, 200, 200]
+    for user in (unrelated, borrower):
+        login(client, user)
+        assert [client.get(url).status_code for url in reads] == [404, 404, 404]
+
+    # Stale publication flags cannot make an inactive provider's photos public.
+    provider.status = status
+    provider.is_public = item.is_public = True
+    db.flush()
+    for user in (admin, operator):
+        login(client, user)
+        assert [client.get(url).status_code for url in reads] == [200, 200, 200]
+        assert _upload(client, item).status_code == 404
+        assert client.patch(original + "/representative").status_code == 404
+        assert client.delete(original).status_code == 404
+    for user in (unrelated, borrower):
+        login(client, user)
+        assert [client.get(url).status_code for url in reads] == [404, 404, 404]
+    assert [
+        client.get(url, params={"reservation_id": reservation.id}).status_code for url in reads
+    ] == [200, 200, 200]
+
+    login(client, operator)
+    operator.account_state = AccountState.WITHDRAWAL_PENDING
+    db.flush()
+    assert [client.get(url).status_code for url in reads] == [401, 401, 401]
 
 
 def test_oversized_photo_upload_and_legacy_thumbnail_are_rejected(

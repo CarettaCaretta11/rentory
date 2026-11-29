@@ -14,6 +14,7 @@ from app.catalog.models import (
     AssetStatusHistory,
     Category,
     ItemType,
+    ItemTypePhoto,
     ItemTypeTag,
     Tag,
 )
@@ -131,7 +132,31 @@ def _normal_quantities(
     return {item_type_id: quantity for item_type_id, quantity in rows}
 
 
-def _item_type_out(item_type: ItemType, tag_ids: list[int], normal_quantity: int) -> ItemTypeOut:
+def _representative_ids(db: Session, provider_id: int, item_type_ids: list[int]) -> dict[int, int]:
+    if not item_type_ids:
+        return {}
+    rows = db.execute(
+        select(ItemTypePhoto.item_type_id, ItemTypePhoto.id).where(
+            ItemTypePhoto.provider_id == provider_id,
+            ItemTypePhoto.item_type_id.in_(item_type_ids),
+            ItemTypePhoto.is_representative.is_(True),
+        )
+    )
+    return {item_type_id: photo_id for item_type_id, photo_id in rows}
+
+
+def _item_type_out(
+    item_type: ItemType,
+    tag_ids: list[int],
+    normal_quantity: int,
+    representative_id: int | None = None,
+) -> ItemTypeOut:
+    thumbnail_url = None
+    if representative_id is not None:
+        thumbnail_url = (
+            f"/api/v1/providers/{item_type.provider_id}/item-types/{item_type.id}"
+            f"/photos/{representative_id}/thumbnail"
+        )
     return ItemTypeOut(
         id=item_type.id,
         name=item_type.name,
@@ -142,6 +167,7 @@ def _item_type_out(item_type: ItemType, tag_ids: list[int], normal_quantity: int
         lending_target=item_type.lending_target,
         is_public=item_type.is_public,
         normal_quantity=normal_quantity,
+        representative_thumbnail_url=thumbnail_url,
     )
 
 
@@ -156,13 +182,20 @@ def list_item_types(db: Session, *, provider_id: int, page: int) -> ItemTypePage
         .offset((page - 1) * PAGE_SIZE)
         .limit(PAGE_SIZE)
     ).all()
-    tags_by_type = _tag_ids_by_type(db, provider_id, [row.id for row in rows])
+    item_type_ids = [row.id for row in rows]
+    tags_by_type = _tag_ids_by_type(db, provider_id, item_type_ids)
     quantities_by_type = _normal_quantities(
-        db, provider_id=provider_id, item_type_ids=[row.id for row in rows]
+        db, provider_id=provider_id, item_type_ids=item_type_ids
     )
+    representative_ids = _representative_ids(db, provider_id, item_type_ids)
     return ItemTypePage(
         items=[
-            _item_type_out(row, tags_by_type[row.id], quantities_by_type.get(row.id, 0))
+            _item_type_out(
+                row,
+                tags_by_type[row.id],
+                quantities_by_type.get(row.id, 0),
+                representative_ids.get(row.id),
+            )
             for row in rows
         ],
         page=page,
@@ -182,7 +215,8 @@ def get_item_type(db: Session, *, provider_id: int, item_type_id: int) -> ItemTy
         raise CatalogNotFound
     tag_ids = _tag_ids_by_type(db, provider_id, [item_type.id])[item_type.id]
     quantity = _normal_quantities(db, provider_id=provider_id, item_type_ids=[item_type.id])
-    return _item_type_out(item_type, tag_ids, quantity.get(item_type.id, 0))
+    representative_id = _representative_ids(db, provider_id, [item_type.id]).get(item_type.id)
+    return _item_type_out(item_type, tag_ids, quantity.get(item_type.id, 0), representative_id)
 
 
 def _validate_references(
@@ -296,7 +330,8 @@ def update_item_type(
     db.refresh(item_type)
     tag_ids_out = _tag_ids_by_type(db, provider_id, [item_type.id])[item_type.id]
     quantity = _normal_quantities(db, provider_id=provider_id, item_type_ids=[item_type.id])
-    return _item_type_out(item_type, tag_ids_out, quantity.get(item_type.id, 0))
+    representative_id = _representative_ids(db, provider_id, [item_type.id]).get(item_type.id)
+    return _item_type_out(item_type, tag_ids_out, quantity.get(item_type.id, 0), representative_id)
 
 
 def set_item_type_publication(
@@ -322,7 +357,8 @@ def set_item_type_publication(
     db.refresh(item_type)
     tag_ids = _tag_ids_by_type(db, provider_id, [item_type.id])[item_type.id]
     quantity = _normal_quantities(db, provider_id=provider_id, item_type_ids=[item_type.id])
-    return _item_type_out(item_type, tag_ids, quantity.get(item_type.id, 0))
+    representative_id = _representative_ids(db, provider_id, [item_type.id]).get(item_type.id)
+    return _item_type_out(item_type, tag_ids, quantity.get(item_type.id, 0), representative_id)
 
 
 def list_categories(db: Session, *, provider_id: int) -> list[CategoryOut]:

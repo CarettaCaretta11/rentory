@@ -84,6 +84,7 @@ class ItemTypeOut(BaseModel):
     lending_target: LendingTarget
     is_public: bool
     normal_quantity: int
+    representative_thumbnail_url: str | None
 
 
 class ItemTypePage(BaseModel):
@@ -190,3 +191,10 @@ class InventoryItem(BaseModel):
     item_type_id: int
     name: str
     counts: InventoryCounts
+
+
+class ItemTypePhotoOut(BaseModel):
+    id: int
+    sort_order: int
+    is_representative: bool
+    content_url: str

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.auth.deps import CurrentUser
 from app.catalog import service
+from app.catalog.photo_router import router as photo_router
 from app.catalog.schemas import (
     AssetBatch,
     AssetConflictDetail,
@@ -32,6 +33,7 @@ from app.orgs.deps import require_provider_role
 from app.orgs.models import Membership
 
 router = APIRouter(prefix="/providers", tags=["catalog"])
+router.include_router(photo_router)
 ProviderAccess = Annotated[Membership, Depends(require_provider_role())]
 PositivePathId = Annotated[int, Path(gt=0)]
 PageNumber = Annotated[int, Query(ge=1)]

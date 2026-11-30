@@ -43,6 +43,9 @@ function Shell({ me }: { me: Me }) {
         <nav>
           <NavLink to="/providers">Providers</NavLink>
           {providerMemberships.length > 0 && <NavLink to="/catalog/manage">Manage catalog</NavLink>}
+          {providerMemberships.length > 0 && (
+            <NavLink to="/provider/policy">Lending policy</NavLink>
+          )}
           <NavLink to="/reservations">My reservations</NavLink>
           <NavLink to="/orgs">Organizations</NavLink>
           <NavLink to="/operator">Operator</NavLink>

@@ -1488,6 +1488,20 @@ button {
 .policy-history .policy-values {
   grid-template-columns: minmax(0, 1fr);
 }
+.policy-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 20px 24px;
+  border: 1px solid #d7d7dd;
+  border-radius: 10px;
+  box-shadow: 0 18px 60px #0003;
+  color: inherit;
+}
+.policy-dialog::backdrop {
+  background: #11182788;
+}
+.policy-dialog p {
+  margin: 8px 0 16px;
+}
 @media (max-width: 767px) {
   .policy-page h1 {
     font-size: 1.5rem;

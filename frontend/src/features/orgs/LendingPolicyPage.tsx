@@ -7,8 +7,9 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { formatKst } from './applications'
+import { useUnsavedChangesGuard } from './leaveGuard'
 import {
   changedFields,
   FIELD_LABEL,
@@ -60,6 +61,7 @@ const fieldId = (f: PolicyField) => `policy-${f}`
 export default function LendingPolicyPage() {
   const { providerMemberships, isPending } = useActiveOrg()
   const [params, setParams] = useSearchParams()
+  const location = useLocation()
 
   if (isPending) return <p>Loading…</p>
   if (providerMemberships.length === 0) {
@@ -80,7 +82,9 @@ export default function LendingPolicyPage() {
 
   return (
     <PolicyScreen
-      key={membership.org.id}
+      // A new location (another provider, or the same link clicked again after choosing to
+      // discard) starts from the saved values.
+      key={`${membership.org.id}:${location.key}`}
       membership={membership}
       memberships={providerMemberships}
       onSelectProvider={(id) => setParams({ provider: String(id) })}
@@ -164,6 +168,7 @@ function PolicyEditor({ providerId, current }: { providerId: number; current: Po
   const summaryRef = useRef<HTMLDivElement>(null)
 
   const dirty = !samePolicy(form, toForm(baseline))
+  const leave = useUnsavedChangesGuard(dirty)
 
   // A newer saved version replaces the form only while nothing is being edited.
   if (current.version !== baseline.version && !dirty && !save.isPending) {
@@ -441,6 +446,8 @@ function PolicyEditor({ providerId, current }: { providerId: number; current: Po
           </button>
         </div>
       </div>
+
+      <LeaveDialog open={leave.asking} onStay={leave.stay} onLeave={leave.leave} />
     </form>
   )
 }
@@ -576,6 +583,50 @@ function ConflictPanel(props: {
         </button>
       </div>
     </section>
+  )
+}
+
+function LeaveDialog(props: { open: boolean; onStay: () => void; onLeave: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = ref.current
+    if (props.open && dialog && !dialog.open) dialog.showModal()
+    if (!props.open && dialog?.open) dialog.close()
+  }, [props.open])
+
+  return (
+    <dialog
+      ref={ref}
+      className="policy-dialog"
+      aria-labelledby="policy-leave-title"
+      aria-describedby="policy-leave-text"
+      onCancel={(e) => {
+        e.preventDefault()
+        props.onStay()
+      }}
+    >
+      <h2 id="policy-leave-title">Discard unsaved changes?</h2>
+      <p id="policy-leave-text">
+        Your changes to the lending policy haven't been saved. If you leave now, they will be lost.
+      </p>
+      <div className="policy-buttons">
+        <button
+          type="button"
+          className="policy-button policy-button-primary"
+          onClick={props.onStay}
+          autoFocus
+        >
+          Keep editing
+        </button>
+        <button
+          type="button"
+          className="policy-button policy-button-danger"
+          onClick={props.onLeave}
+        >
+          Discard changes and leave
+        </button>
+      </div>
+    </dialog>
   )
 }
 

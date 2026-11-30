@@ -28,7 +28,8 @@ export type OrgScope = {
   /** Owner/Admin/Editor of the active org. Hide edit buttons otherwise; the server still checks. */
   canBorrow: boolean
   isPending: boolean
-  switchOrg: (orgId: number) => void
+  /** Asks the current page first if it has unsaved edits (see leaveGuard.ts). */
+  switchOrg: (orgId: number) => Promise<void>
   provider: SelectedProvider | null
   selectProvider: (p: SelectedProvider | null) => void
 }

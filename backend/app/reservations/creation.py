@@ -19,7 +19,7 @@ from app.catalog.models import Asset, AssetOperatingStatus, ItemType, LendingTar
 from app.core.time import utcnow
 from app.loans.state import TransactionStatus
 from app.orgs.models import CAN_BORROW, PROVIDER_ROLES, Membership, Organization, OrgKind, OrgStatus
-from app.orgs.schemas import Counter
+from app.orgs.schemas import Counter, LendingPolicy
 from app.orgs.service import get_lending_policy
 from app.reservations.models import Reservation, ReservationAsset
 from app.reservations.policy import reservation_deadlines, validate_reservation_period
@@ -48,7 +48,7 @@ class CreationReceipt(BaseModel):
     end_at: AwareDatetime
     purpose: str
     created_at: AwareDatetime
-    initial_status: Literal["pending_approval"] = "pending_approval"
+    initial_status: Literal["pending_approval"]
     approval_deadline: AwareDatetime
     pickup_deadline: AwareDatetime
     policy_version: int
@@ -160,6 +160,33 @@ def _load_receipt(snapshot: object) -> CreationReceipt:
     )
 
 
+def is_public_reservation_item(provider: Organization, item: ItemType) -> bool:
+    return (
+        provider.kind == OrgKind.PROVIDER
+        and provider.status == OrgStatus.ACTIVE
+        and provider.is_public
+        and item.is_public
+    )
+
+
+def current_policy_and_counter(db: Session, provider_id: int) -> tuple[LendingPolicy, Counter]:
+    try:
+        policy = get_lending_policy(db, provider_id)
+    except LookupError as exc:
+        raise ReservationCreationError("not_found", "Item not found") from exc
+    counter = policy.counter
+    if counter is None or not (
+        counter.place_name.strip()
+        and len(counter.place_name) <= 100
+        and counter.location_guidance.strip()
+        and len(counter.location_guidance) <= 200
+    ):
+        raise ReservationCreationError(
+            "counter_incomplete", "Provider counter information is incomplete"
+        )
+    return policy, counter
+
+
 def create_reservation(
     db: Session,
     *,
@@ -233,14 +260,7 @@ def create_reservation(
         .with_for_update(read=True, of=ItemType)
         .execution_options(populate_existing=True)
     )
-    if (
-        provider is None
-        or provider.kind != OrgKind.PROVIDER
-        or provider.status != OrgStatus.ACTIVE
-        or not provider.is_public
-        or item is None
-        or not item.is_public
-    ):
+    if provider is None or item is None or not is_public_reservation_item(provider, item):
         raise ReservationCreationError("not_found", "Item not found")
 
     locked_ids = db.scalars(
@@ -264,20 +284,7 @@ def create_reservation(
         raise ReservationCreationError(
             "no_eligible_operator", "No eligible non-party provider operator"
         )
-    try:
-        policy = get_lending_policy(db, provider_id)
-    except LookupError as exc:
-        raise ReservationCreationError("not_found", "Item not found") from exc
-    counter = policy.counter
-    if counter is None or not (
-        counter.place_name.strip()
-        and len(counter.place_name) <= 100
-        and counter.location_guidance.strip()
-        and len(counter.location_guidance) <= 200
-    ):
-        raise ReservationCreationError(
-            "counter_incomplete", "Provider counter information is incomplete"
-        )
+    policy, counter = current_policy_and_counter(db, provider_id)
     try:
         validate_reservation_period(policy, start_at=start, end_at=end, now=now)
     except ValueError as exc:
@@ -317,6 +324,7 @@ def create_reservation(
         end_at=end,
         purpose=purpose,
         created_at=now,
+        initial_status="pending_approval",
         approval_deadline=deadlines.approval_deadline.astimezone(UTC),
         pickup_deadline=deadlines.pickup_deadline.astimezone(UTC),
         policy_version=policy.version,

@@ -5,7 +5,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.loans.state import TransactionStatus
+from app.loans.models import ReturnOutcome
+from app.loans.state import AssetProgress, TransactionStatus
 
 
 class ReservationForOperator(BaseModel):
@@ -59,3 +60,45 @@ class PickupIn(BaseModel):
     recipient_id: int
     asset_ids: Annotated[set[int], Field(min_length=1)]  # the units actually handed over
     comment: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] = ""
+
+
+class ReturnUnitOut(BaseModel):
+    asset_id: int
+    asset_number: str
+    state: AssetProgress
+
+
+class ReturnPhotoOut(BaseModel):
+    id: int
+    asset_ids: list[int]  # the assets this photo shows
+    url: str
+
+
+class ReturnRequestAssetOut(BaseModel):
+    asset_id: int
+    outcome: ReturnOutcome | None  # None = still open
+
+
+class ReturnRequestOut(BaseModel):
+    id: int
+    requester_id: int | None
+    description: str | None
+    created_at: datetime
+    assets: list[ReturnRequestAssetOut]
+    photos: list[ReturnPhotoOut]
+
+
+class ReturnView(BaseModel):
+    """The borrower's return screen (M4): handed-over units and every return request so far."""
+
+    reservation_id: int
+    number: str
+    status: TransactionStatus
+    item_name: str
+    return_by: datetime
+    units: list[ReturnUnitOut]
+    requests: list[ReturnRequestOut]  # newest first
+
+
+class CancelReturnIn(BaseModel):
+    asset_ids: Annotated[set[int], Field(min_length=1)]

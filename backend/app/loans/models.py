@@ -1,4 +1,5 @@
-"""Loan history: one row per action on a reservation (M8 shows them in order). Owner: Minh.
+"""Loan history (one row per action, M8 shows them in order) and online return requests (M4).
+Owner: Minh.
 
 Operator comments and reasons (reject, cancel, ...) live here instead of as columns on the shared
 Reservation/ReservationAsset tables (agreed with Lull in issue #1). Write rows with
@@ -8,7 +9,7 @@ Reservation/ReservationAsset tables (agreed with Lull in issue #1). Write rows w
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, str_enum
@@ -19,6 +20,8 @@ class LoanEventKind(StrEnum):
     REJECTED = "rejected"
     CANCELLED = "cancelled"
     PICKED_UP = "picked_up"
+    RETURN_REQUESTED = "return_requested"
+    RETURN_CANCELLED = "return_cancelled"
 
 
 class LoanEvent(Base):
@@ -33,3 +36,59 @@ class LoanEvent(Base):
     actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     comment: Mapped[str | None] = mapped_column(String(1000))  # reason or operator comment
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ReturnOutcome(StrEnum):
+    CANCELLED = "cancelled"  # by the requester, before collection
+
+
+class ReturnRequest(Base):
+    """An online return request (M4): the borrower sent photos, nothing is collected yet."""
+
+    __tablename__ = "return_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reservation_id: Mapped[int] = mapped_column(
+        ForeignKey("reservations.id", ondelete="CASCADE"), index=True
+    )
+    requester_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    description: Mapped[str | None] = mapped_column(String(1000))  # BR-LOAN-03
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ReturnRequestAsset(Base):
+    """One asset of a request. Open while closed_at is null: one open request per asset
+    (BR-RETURN-02), enforced by the partial unique index too."""
+
+    __tablename__ = "return_request_assets"
+    __table_args__ = (
+        Index(
+            "uq_return_request_assets_one_open",
+            "asset_id",
+            unique=True,
+            postgresql_where=text("closed_at IS NULL"),
+            sqlite_where=text("closed_at IS NULL"),
+        ),
+    )
+
+    request_id: Mapped[int] = mapped_column(
+        ForeignKey("return_requests.id", ondelete="CASCADE"), primary_key=True
+    )
+    asset_id: Mapped[int] = mapped_column(
+        ForeignKey("assets.id", ondelete="RESTRICT"), primary_key=True
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    outcome: Mapped[ReturnOutcome | None] = mapped_column(str_enum(ReturnOutcome))
+
+
+class ReturnPhoto(Base):
+    """A stored photo (Lull's `storage` ref) and the request's assets it shows (BR-RETURN-01)."""
+
+    __tablename__ = "return_photos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[int] = mapped_column(
+        ForeignKey("return_requests.id", ondelete="CASCADE"), index=True
+    )
+    file_ref: Mapped[str] = mapped_column(String(255), unique=True)
+    asset_ids: Mapped[list[int]] = mapped_column(JSON)  # at most 5 photos, so no link table

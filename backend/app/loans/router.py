@@ -2,22 +2,44 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 
+from app.core import storage
 from app.core.db import DbSession
 from app.core.time import utcnow
-from app.loans import service
-from app.loans.schemas import PickupIn, PickupView, RejectIn, ReservationForOperator
+from app.loans import returns, service
+from app.loans.models import ReturnPhoto
+from app.loans.schemas import (
+    CancelReturnIn,
+    PickupIn,
+    PickupView,
+    RejectIn,
+    ReservationForOperator,
+    ReturnView,
+)
 from app.loans.state import TransactionStatus
-from app.orgs.deps import require_provider_role
-from app.orgs.models import Membership
+from app.orgs.deps import require_org_role, require_provider_role
+from app.orgs.models import CAN_BORROW, Membership
 from app.reservations.models import Reservation
 
 router = APIRouter(tags=["loans"])
 
 Operator = Annotated[Membership, Depends(require_provider_role())]
+Borrower = Annotated[Membership, Depends(require_org_role(*CAN_BORROW))]  # BR-RETURN-02
 PAGE_SIZE = 20  # BR-LIST-01
+_PHOTO_LINKS = TypeAdapter(list[set[int]])
 
 
 @router.get("/providers/{provider_id}/reservations", response_model=list[ReservationForOperator])
@@ -77,3 +99,83 @@ def pickup(
     service.hand_over(db, r, op.user_id, body.recipient_id, body.asset_ids, body.comment, now)
     db.commit()
     return service.pickup_view(db, r, now)
+
+
+def _photo_url(org_id: int, reservation_id: int) -> str:
+    return f"/api/v1/orgs/{org_id}/reservations/{reservation_id}/return-photos"
+
+
+@router.get("/orgs/{org_id}/reservations/{reservation_id}/return")
+def return_page(org_id: int, reservation_id: int, m: Borrower, db: DbSession) -> ReturnView:
+    """The borrower's return screen: handed-over units and their return requests."""
+    r = returns.get_for_borrower(db, org_id, reservation_id)
+    return returns.return_view(db, r, _photo_url(org_id, reservation_id))
+
+
+@router.post("/orgs/{org_id}/reservations/{reservation_id}/return-requests", status_code=201)
+def request_return(
+    org_id: int,
+    reservation_id: int,
+    m: Borrower,
+    db: DbSession,
+    asset_ids: Annotated[list[int], Form()],
+    photos: Annotated[list[UploadFile], File()],
+    photo_assets: Annotated[str, Form(description="JSON: per photo, the asset ids it shows")],
+    description: Annotated[str, Form(max_length=1000)] = "",
+) -> ReturnView:
+    """Multipart: `asset_ids` (repeat per asset), `photos` (1-5 files), `photo_assets` like
+    `[[1, 2], [2]]` (one list per photo, same order) and an optional `description`."""
+    try:
+        links = _PHOTO_LINKS.validate_json(photo_assets)
+    except ValidationError:
+        detail = "photo_assets must be one list of asset ids per photo"
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail) from None
+    r = returns.get_for_borrower(db, org_id, reservation_id)
+    files = [p.file for p in photos]
+    returns.submit(db, r, m.user_id, set(asset_ids), files, links, description, utcnow())
+    # If the commit fails the photos stay on disk: an orphan file is harmless, a saved request
+    # without its photos is not.
+    db.commit()
+    return returns.return_view(db, r, _photo_url(org_id, reservation_id))
+
+
+@router.post("/orgs/{org_id}/reservations/{reservation_id}/return-requests/{request_id}/cancel")
+def cancel_return(
+    org_id: int,
+    reservation_id: int,
+    request_id: int,
+    body: CancelReturnIn,
+    m: Borrower,
+    db: DbSession,
+) -> ReturnView:
+    r = returns.get_for_borrower(db, org_id, reservation_id)
+    returns.cancel(db, r, m.user_id, request_id, body.asset_ids, utcnow())
+    db.commit()
+    return returns.return_view(db, r, _photo_url(org_id, reservation_id))
+
+
+def _photo_response(photo: ReturnPhoto) -> Response:
+    try:
+        with storage.open(photo.file_ref) as f:
+            # ponytail: whole file in memory (max 16 MiB); stream it like catalog photos if needed
+            data, media_type = f.stream.read(), f.media_type
+    except FileNotFoundError:
+        raise HTTPException(404, "Not found") from None
+    headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+    return Response(data, media_type=media_type, headers=headers)
+
+
+@router.get("/orgs/{org_id}/reservations/{reservation_id}/return-photos/{photo_id}")
+def borrower_return_photo(
+    org_id: int, reservation_id: int, photo_id: int, m: Borrower, db: DbSession
+) -> Response:
+    scope = Reservation.borrower_org_id == org_id
+    return _photo_response(returns.find_photo(db, reservation_id, photo_id, scope))
+
+
+@router.get("/providers/{provider_id}/reservations/{reservation_id}/return-photos/{photo_id}")
+def operator_return_photo(
+    provider_id: int, reservation_id: int, photo_id: int, op: Operator, db: DbSession
+) -> Response:
+    scope = Reservation.provider_id == provider_id
+    return _photo_response(returns.find_photo(db, reservation_id, photo_id, scope))

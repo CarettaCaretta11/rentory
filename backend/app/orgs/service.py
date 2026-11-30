@@ -9,6 +9,7 @@ from app.core.time import utcnow
 from app.notifications.service import notify
 from app.orgs.models import (
     ApplicationStatus,
+    LendingPolicyVersion,
     Membership,
     Organization,
     OrgApplication,
@@ -19,14 +20,40 @@ from app.orgs.models import (
 from app.orgs.schemas import ApplicationIn, LendingPolicy
 
 DEFAULT_POLICY_VERSION = 0
+POLICY_FIELDS = (
+    "max_period_minutes",
+    "min_lead_minutes",
+    "advance_limit_minutes",
+    "max_quantity_per_reservation",
+    "max_active_reservations_per_org",
+    "extension_minutes",
+    "extension_total_minutes",
+    "operating_weekdays",
+    "opening_time",
+    "closing_time",
+)
+
+
+def _latest_policy_row(db: Session, provider_id: int) -> LendingPolicyVersion | None:
+    return db.scalar(
+        select(LendingPolicyVersion)
+        .where(LendingPolicyVersion.provider_id == provider_id)
+        .order_by(LendingPolicyVersion.version.desc())
+        .options(selectinload(LendingPolicyVersion.created_by))
+        .limit(1)
+    )
+
+
+def _policy_values(row: LendingPolicyVersion) -> dict[str, object]:
+    return {f: getattr(row, f) for f in POLICY_FIELDS}
 
 
 def get_lending_policy(db: Session, provider_id: int) -> LendingPolicy:
     """The provider's current lending policy (BR-RES-08). Contract: signature and return type are
     final; Lull snapshots the result into each new reservation.
 
-    For now every provider gets the BR-RES-08 defaults (version 0, no counter configured). S4
-    replaces the body with the latest saved version, keeping this signature.
+    Returns the latest saved version, or the BR-RES-08 defaults as version 0 if the Provider
+    Admin never saved one. `closure_dates` and `counter` are not part of the saved policy yet.
 
     Raises LookupError if `provider_id` is not a provider organization; callers map it to 404.
     Status (active/public) is NOT checked here: existing transactions of a non-public or
@@ -35,7 +62,10 @@ def get_lending_policy(db: Session, provider_id: int) -> LendingPolicy:
     org = db.get(Organization, provider_id)
     if org is None or org.kind != OrgKind.PROVIDER:
         raise LookupError(f"No provider organization with id {provider_id}")
-    return LendingPolicy(provider_id=provider_id, version=DEFAULT_POLICY_VERSION)
+    row = _latest_policy_row(db, provider_id)
+    if row is None:
+        return LendingPolicy(provider_id=provider_id, version=DEFAULT_POLICY_VERSION)
+    return LendingPolicy(provider_id=provider_id, version=row.version, **_policy_values(row))
 
 
 def create_personal_org(db: Session, user: User) -> Organization:

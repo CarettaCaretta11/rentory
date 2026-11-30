@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { ApiError, api } from '../../api/client'
 import type { components } from '../../api/schema'
-import { useSelectedProvider } from '../orgs'
+import { useActiveOrg, useSelectedProvider } from '../orgs'
+import ReservationRequest from '../reservations/ReservationRequest'
 import {
   BrowseIcon,
   BrowseTagList,
@@ -33,6 +34,7 @@ function BrowseItemDetail({ providerId, itemId }: { providerId: number; itemId: 
   const location = useLocation()
   const [params, setParams] = useSearchParams()
   const { provider, select } = useSelectedProvider()
+  const { activeOrg, canBorrow } = useActiveOrg()
   const [preview, setPreview] = useState<{
     photos: { url: string; label: string }[]
     index: number
@@ -182,6 +184,15 @@ function BrowseItemDetail({ providerId, itemId }: { providerId: number; itemId: 
               setParams(from && to ? { start: from, end: to } : {}, { state: location.state })
             }
           />
+          {data && activeOrg && canBorrow && (
+            <ReservationRequest
+              key={activeOrg.org.id}
+              item={data}
+              borrower={activeOrg.org}
+              initialStart={start}
+              initialEnd={end}
+            />
+          )}
           {preview && (
             <CatalogPhotoPreview
               photos={preview.photos}

@@ -75,6 +75,7 @@ def eligible_asset_ids_by_item_type(
     exclude_reservation_id: int | None = None,
     candidate_asset_ids: Collection[int] | None = None,
     at: datetime | None = None,
+    refresh_loaded: bool = False,
 ) -> dict[int, set[int]]:
     """Select whole-period eligible units, optionally restricted to already locked asset IDs."""
     _require_aware_interval(start, end)
@@ -118,6 +119,9 @@ def eligible_asset_ids_by_item_type(
     )
     if exclude_reservation_id is not None:
         query = query.where(ReservationAsset.reservation_id != exclude_reservation_id)
+    if refresh_loaded:
+        # Intake can have waited for a lifecycle change since these objects were loaded.
+        query = query.execution_options(populate_existing=True)
 
     for assignment, reservation in db.execute(query).all():
         if _assignment_is_logically_expired(assignment, reservation, now):

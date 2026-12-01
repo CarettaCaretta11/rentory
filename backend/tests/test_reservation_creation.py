@@ -2,13 +2,15 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, time, timedelta, timezone
+from queue import Queue
 from threading import Barrier
 from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import delete, select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.auth.models import AccountState, User
@@ -443,6 +445,149 @@ def test_assignment_failure_rolls_back_reservation_and_receipt(engine, intake):
                 text("ALTER TABLE reservation_assets DROP CONSTRAINT l6_test_reject_asset")
             )
     assert not _create(engine, intake, quantity=2).replayed
+
+
+def _wait_for_blocker(engine, pid, blocker_pid):
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as observer:
+        deadline = monotonic() + 8
+        while monotonic() < deadline:
+            if blocker_pid in observer.scalar(text("SELECT pg_blocking_pids(:pid)"), {"pid": pid}):
+                return
+            sleep(0.02)
+    pytest.fail(f"PostgreSQL session {pid} did not wait for {blocker_pid}")
+
+
+@pytest.mark.parametrize("action", ["approval", "pickup"])
+@pytest.mark.parametrize("resource", ["inventory", "cap"])
+@pytest.mark.parametrize("winner", ["operator", "intake"])
+def test_intake_serializes_deadline_with_lifecycle(
+    engine, intake, monkeypatch, action, resource, winner
+):
+    first = _create(engine, intake).receipt
+    asset_id = intake["assets"][0]
+    pickup = action == "pickup"
+    deadline = first.pickup_deadline if pickup else START - timedelta(hours=1)
+    pre_deadline = deadline - timedelta(seconds=1)
+    new_start = deadline + timedelta(hours=1)
+    with Session(engine) as db, db.begin():
+        row = db.get(Reservation, first.id)
+        if pickup:
+            row.status = Status.CONFIRMED
+        else:
+            row.approval_deadline = deadline
+    monkeypatch.setattr(loans, "get_lending_policy", lambda _db, _id: intake["policy"])
+    monkeypatch.setattr(creation, "utcnow", lambda: deadline)
+    request = intake["request"] | {
+        "idempotency_key": "deadline-race",
+        "start_at": new_start,
+        "end_at": new_start + timedelta(hours=1),
+    }
+    if resource == "inventory":
+        request["borrower_org_id"] = intake["second_org"]
+    else:
+        request["item_type_id"] = intake["items"][1]
+    pids = Queue()
+
+    def transition(db, at):
+        row = loans.get_for_provider(db, intake["provider"], first.id)
+        if pickup:
+            loans.hand_over(db, row, intake["operator"], intake["applicant"], {asset_id}, "", at())
+        else:
+            loans.approve(db, row, intake["operator"], at())
+        db.flush()
+
+    def competing_session():
+        try:
+            with Session(engine) as db, db.begin():
+                if winner == "operator":
+                    # Keep strong references to both pre-transition objects in the identity map.
+                    row = db.get(Reservation, first.id)
+                    assignment = db.get(ReservationAsset, (first.id, asset_id))
+                    assert row.status == (Status.CONFIRMED if pickup else Status.PENDING_APPROVAL)
+                    assert assignment.asset_state is None
+                pids.put(db.scalar(text("SELECT pg_backend_pid()")))
+                if winner == "intake":
+                    transition(db, lambda: deadline)
+                else:
+                    creation.create_reservation(db, **request)
+        except creation.ReservationCreationError as exc:
+            return exc.code
+        except HTTPException as exc:
+            assert exc.status_code == 409
+            return exc.detail
+        return None
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with Session(engine) as db, db.begin():
+            blocker_pid = db.scalar(text("SELECT pg_backend_pid()"))
+            if winner == "operator":
+                transition(db, lambda: pre_deadline)
+            else:
+                assert not creation.create_reservation(db, **request).replayed
+            future = pool.submit(competing_session)
+            _wait_for_blocker(engine, pids.get(timeout=8), blocker_pid)
+        result = future.result(timeout=12)
+
+    with Session(engine) as db:
+        rows = _rows(db, intake)
+        original = db.get(Reservation, first.id)
+        if winner == "operator":
+            assert result == (
+                "active_limit_reached" if resource == "cap" else "insufficient_availability"
+            )
+            assert len(rows) == 1
+            assert original.status == (Status.ON_LOAN if pickup else Status.CONFIRMED)
+        else:
+            expected_error = "window closed" if pickup else "approval deadline"
+            assert expected_error in result
+            assert len(rows) == 2
+            assert original.status == (Status.CONFIRMED if pickup else Status.PENDING_APPROVAL)
+            new_reservation = next(row for row in rows if row.id != first.id)
+            expected_asset = intake["assets"][1] if resource == "cap" else asset_id
+            assert db.get(ReservationAsset, (new_reservation.id, expected_asset)) is not None
+
+
+@pytest.mark.parametrize("start_still_valid", [True, False])
+def test_intake_reads_clock_after_waiting_for_asset(engine, intake, monkeypatch, start_still_valid):
+    first = _create(engine, intake).receipt
+    asset_id = intake["assets"][0]
+    deadline = START - timedelta(hours=1)
+    with Session(engine) as db, db.begin():
+        db.get(Reservation, first.id).approval_deadline = deadline
+    clock = [deadline - timedelta(seconds=1)]
+    monkeypatch.setattr(creation, "utcnow", lambda: clock[0])
+    pids = Queue()
+
+    def create_while_asset_locked():
+        try:
+            with Session(engine) as db, db.begin():
+                pids.put(db.scalar(text("SELECT pg_backend_pid()")))
+                return creation.create_reservation(
+                    db, **(intake["request"] | {"idempotency_key": "after-asset-wait"})
+                )
+        except creation.ReservationCreationError as exc:
+            return exc.code
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with Session(engine) as db, db.begin():
+            blocker_pid = db.scalar(text("SELECT pg_backend_pid()"))
+            db.execute(select(Asset.id).where(Asset.id == asset_id).with_for_update())
+            future = pool.submit(create_while_asset_locked)
+            _wait_for_blocker(engine, pids.get(timeout=8), blocker_pid)
+            with Session(engine) as probe, pytest.raises(OperationalError) as locked:
+                probe.execute(
+                    select(Reservation.id)
+                    .where(Reservation.id == first.id)
+                    .with_for_update(nowait=True)
+                )
+            assert locked.value.orig.sqlstate == "55P03"
+            clock[0] = deadline if start_still_valid else deadline + timedelta(seconds=1)
+        result = future.result(timeout=12)
+
+    if start_still_valid:
+        assert result.receipt.created_at == deadline
+    else:
+        assert result == "invalid_period"
 
 
 def test_existing_approval_and_pickup_accept_created_reservation(engine, intake, monkeypatch):

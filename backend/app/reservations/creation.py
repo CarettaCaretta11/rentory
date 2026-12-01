@@ -1,6 +1,7 @@
 """L6 creation in the caller's READ COMMITTED transaction.
 
-Assignment writers must share the ordered asset locks for cross-workflow exclusion.
+Intake locks live pre-pickup holds before assets, matching lifecycle writers that
+lock the reservation before checking deadlines or modifying assignments.
 Policy writers must lock the provider row before publishing child policy/counter changes.
 Membership writers and operations that reopen active transactions need their own agreed
 coordination with intake; the current save-time checks do not lock those writers out.
@@ -148,6 +149,39 @@ def _active_count(db: Session, org_id: int, provider_id: int, at: datetime) -> i
     ).scalar_one()
 
 
+def _lock_pre_pickup_holds(
+    db: Session, borrower_org_id: int, provider_id: int, item_type_id: int
+) -> None:
+    """Serialize logical expiry with approval and handover, even across items for the cap."""
+    holds_item_asset = (
+        select(ReservationAsset.reservation_id)
+        .join(Asset, Asset.id == ReservationAsset.asset_id)
+        .where(
+            ReservationAsset.reservation_id == Reservation.id,
+            ReservationAsset.released_at.is_(None),
+            Asset.item_type_id == item_type_id,
+        )
+        .exists()
+    )
+    db.scalars(
+        select(Reservation.id)
+        .where(
+            Reservation.status.in_(
+                (TransactionStatus.PENDING_APPROVAL, TransactionStatus.CONFIRMED)
+            ),
+            or_(
+                and_(
+                    Reservation.borrower_org_id == borrower_org_id,
+                    Reservation.provider_id == provider_id,
+                ),
+                holds_item_asset,
+            ),
+        )
+        .order_by(Reservation.id)
+        .with_for_update(of=Reservation)
+    ).all()
+
+
 def _load_receipt(snapshot: object) -> CreationReceipt:
     version = snapshot.get("version") if isinstance(snapshot, dict) else None
     if isinstance(snapshot, dict) and type(version) is int and version == 1:
@@ -257,12 +291,15 @@ def create_reservation(
     item = db.scalar(
         select(ItemType)
         .where(ItemType.id == item_type_id, ItemType.provider_id == provider_id)
-        .with_for_update(read=True, of=ItemType)
+        # Serialize same-item intake before discovering holds, including new assignments.
+        .with_for_update(key_share=True, of=ItemType)
         .execution_options(populate_existing=True)
     )
     if provider is None or item is None or not is_public_reservation_item(provider, item):
         raise ReservationCreationError("not_found", "Item not found")
 
+    # No deadline filter: a hold can expire while intake waits for an asset lock.
+    _lock_pre_pickup_holds(db, borrower_org_id, provider_id, item_type_id)
     locked_ids = db.scalars(
         select(Asset.id)
         .where(
@@ -303,6 +340,7 @@ def create_reservation(
         end=end,
         candidate_asset_ids=locked_ids,
         at=now,
+        refresh_loaded=True,
     )[item_type_id]
     if len(eligible) < quantity:
         raise ReservationCreationError("insufficient_availability", "Insufficient available units")

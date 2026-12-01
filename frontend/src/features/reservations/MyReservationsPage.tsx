@@ -4,7 +4,8 @@ import { api } from '../../api/client'
 import { BrowsePagination } from '../catalog/BrowseCatalogFields'
 import { formatKst } from '../orgs/applications'
 import { orgKey, useActiveOrg } from '../orgs/orgScope'
-import { reservationsPath, reservationStatus, type ReservationPage } from './borrowerReservations'
+import { reservationsPath, type ReservationPage } from './borrowerReservations'
+import ReservationStatusPill from './ReservationStatusPill'
 import './BorrowerReservations.css'
 
 export default function MyReservationsPage() {
@@ -70,6 +71,7 @@ export default function MyReservationsPage() {
                     <tr key={row.number}>
                       <th scope="row">
                         <Link
+                          className="borrower-reservation-link"
                           to={`/reservations/${encodeURIComponent(row.number)}`}
                           state={{ orgId, page }}
                         >
@@ -77,15 +79,18 @@ export default function MyReservationsPage() {
                         </Link>
                       </th>
                       <td>{row.provider_name}</td>
-                      <td>{row.item_name}</td>
+                      <td className="borrower-reservation-item">{row.item_name}</td>
                       <td>
-                        <time dateTime={row.start_at}>{formatKst(row.start_at)}</time>
-                        <br />
-                        <time dateTime={row.end_at}>{formatKst(row.end_at)}</time>
+                        <div className="borrower-reservation-period">
+                          <span>From</span>
+                          <time dateTime={row.start_at}>{formatKst(row.start_at)}</time>
+                          <span>To</span>
+                          <time dateTime={row.end_at}>{formatKst(row.end_at)}</time>
+                        </div>
                       </td>
                       <td>{row.quantity}</td>
                       <td>
-                        <span className="badge">{reservationStatus(row.status)}</span>
+                        <ReservationStatusPill status={row.status} />
                       </td>
                     </tr>
                   ))}

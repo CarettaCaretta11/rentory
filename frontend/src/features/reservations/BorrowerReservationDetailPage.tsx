@@ -1,15 +1,19 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { api, ApiError } from '../../api/client'
+import { usePolling } from '../../api/usePolling'
 import { formatKst } from '../orgs/applications'
+import { BrowseIcon } from '../catalog/BrowseCatalogFields'
 import { orgKey, useActiveOrg } from '../orgs/orgScope'
+import CancelReservationDialog from './CancelReservationDialog'
 import {
   hasBookingDetails,
   reservationsPath,
-  reservationStatus,
   type BorrowerBooking,
   type ReservationDetail,
 } from './borrowerReservations'
+import ReservationStatusPill from './ReservationStatusPill'
 import './BorrowerReservations.css'
 
 function KstTime({ value }: { value: string }) {
@@ -52,38 +56,118 @@ function BookingDetails({ reservation }: { reservation: BorrowerBooking }) {
 }
 
 export default function BorrowerReservationDetailPage() {
-  const { activeOrg, canBorrow, isPending } = useActiveOrg()
+  const { activeOrg, canBorrow, isPending, role } = useActiveOrg()
   const { reservationRef } = useParams()
   const { state } = useLocation()
   const orgId = activeOrg?.org.id
   const backPage = state?.orgId === orgId && Number.isSafeInteger(state?.page) ? state.page : 1
-  const reservation = useQuery({
-    queryKey: orgKey(orgId ?? 0, 'borrower-reservation', activeOrg?.role, reservationRef),
-    enabled: orgId !== undefined && Boolean(reservationRef),
-    queryFn: ({ signal }) =>
-      api.get<ReservationDetail>(
-        `/orgs/${orgId}/reservations/${encodeURIComponent(reservationRef ?? '')}`,
-        { signal },
-      ),
+
+  if (orgId === undefined || !reservationRef) {
+    return (
+      <p role="status">{isPending ? 'Loading reservation…' : 'No active borrower organization.'}</p>
+    )
+  }
+
+  return (
+    <ReservationDetails
+      key={`${orgId}:${role}:${reservationRef}`}
+      orgId={orgId}
+      role={role}
+      canBorrow={canBorrow}
+      reservationRef={reservationRef}
+      backPage={backPage}
+    />
+  )
+}
+
+function ReservationDetails({
+  orgId,
+  role,
+  canBorrow,
+  reservationRef,
+  backPage,
+}: {
+  orgId: number
+  role: ReturnType<typeof useActiveOrg>['role']
+  canBorrow: boolean
+  reservationRef: string
+  backPage: number
+}) {
+  const queryClient = useQueryClient()
+  const prefix = orgKey(orgId, 'borrower-reservation')
+  const key = orgKey(orgId, 'borrower-reservation', role, reservationRef)
+  const path = `/orgs/${orgId}/reservations/${encodeURIComponent(reservationRef)}`
+  const reservation = usePolling<ReservationDetail>(key, path)
+  const [confirmation, setConfirmation] = useState<BorrowerBooking | null>(null)
+  const [cancelled, setCancelled] = useState(false)
+  const submitting = useRef(false)
+  const result = useRef<HTMLParagraphElement>(null)
+  const cancellation = useMutation({
+    mutationFn: () => api.post<BorrowerBooking>(`${path}/cancel`),
+    onSuccess: async (updated) => {
+      await queryClient.cancelQueries({ queryKey: prefix })
+      // The org switcher removes old keys. Avoid recreating a removed entry after a late response.
+      queryClient.setQueryData<ReservationDetail>(key, (current) => (current ? updated : undefined))
+      void queryClient.invalidateQueries({ queryKey: prefix })
+      void queryClient.invalidateQueries({ queryKey: orgKey(orgId, 'borrower-reservations') })
+      void queryClient.invalidateQueries({ queryKey: ['catalog-browse', 'items'] })
+      void queryClient.invalidateQueries({ queryKey: ['catalog-browse', 'item'] })
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: prefix })
+      }
+    },
   })
-  const notFound = reservation.error instanceof ApiError && reservation.error.status === 404
-  const booking = reservation.isSuccess ? reservation.data : null
+  const readStatus = reservation.error instanceof ApiError ? reservation.error.status : null
+  const writeStatus = cancellation.error instanceof ApiError ? cancellation.error.status : null
+  const sessionExpired = readStatus === 401 || writeStatus === 401
+  useEffect(() => {
+    if (sessionExpired) void queryClient.invalidateQueries({ queryKey: ['me'], exact: true })
+  }, [sessionExpired, queryClient])
+  useEffect(() => {
+    if (cancelled) result.current?.focus()
+  }, [cancelled])
+
+  const notFound = readStatus === 404
+  const booking = sessionExpired || readStatus === 403 || notFound ? null : reservation.data
+  const borrowable = booking && canBorrow && hasBookingDetails(booking) ? booking : null
+
+  function confirmCancellation() {
+    if (submitting.current) return
+    submitting.current = true
+    cancellation.mutate(undefined, {
+      onSuccess: () => {
+        setConfirmation(null)
+        setCancelled(true)
+      },
+      onSettled: () => {
+        submitting.current = false
+      },
+    })
+  }
 
   // Add borrower actions and lifecycle sections alongside the summary as they become available.
   return (
     <section className="borrower-reservations">
-      <Link to={orgId === undefined ? '/reservations' : reservationsPath(orgId, backPage)}>
-        ← My reservations
+      <Link
+        className="borrower-reservation-link borrower-reservation-back"
+        to={reservationsPath(orgId, backPage)}
+      >
+        <BrowseIcon name="left" />
+        My reservations
       </Link>
-      <header>
+      <header className="borrower-reservation-heading">
         <h1>{booking ? `Reservation ${booking.number}` : 'Reservation details'}</h1>
-        {booking && <span className="badge">{reservationStatus(booking.status)}</span>}
+        {booking && <ReservationStatusPill status={booking.status} />}
       </header>
-      {(isPending || (activeOrg && reservation.isPending)) && (
-        <p role="status">Loading reservation…</p>
+      {reservation.isPending && <p role="status">Loading reservation…</p>}
+      {cancelled && (
+        <p ref={result} tabIndex={-1} role="status">
+          Reservation cancelled. The reserved units were released.
+        </p>
       )}
-      {!isPending && !activeOrg && <p>No active borrower organization.</p>}
-      {reservation.isError && (
+      {reservation.isError && !booking && (
         <div>
           <p role="alert" className="error">
             {notFound
@@ -105,24 +189,51 @@ export default function BorrowerReservationDetailPage() {
           >
             <h2 id="reservation-summary">Reservation summary</h2>
             <dl>
-              <dt>Provider</dt>
-              <dd>{booking.provider_name}</dd>
               <dt>Item</dt>
-              <dd>{booking.item_name}</dd>
-              <dt>Pickup</dt>
+              <dd className="borrower-reservation-item">{booking.item_name}</dd>
+              <dt>Provider</dt>
+              <dd className="borrower-reservation-provider">
+                <BrowseIcon name="building" /> <span>{booking.provider_name}</span>
+              </dd>
+              <dt>Quantity</dt>
+              <dd>
+                {booking.quantity} {booking.quantity === 1 ? 'unit' : 'units'}
+              </dd>
+              <dt>Scheduled pickup</dt>
               <dd>
                 <KstTime value={booking.start_at} />
               </dd>
-              <dt>Return</dt>
+              <dt>Scheduled return</dt>
               <dd>
                 <KstTime value={booking.end_at} />
               </dd>
-              <dt>Quantity</dt>
-              <dd>{booking.quantity}</dd>
             </dl>
           </section>
-          {canBorrow && hasBookingDetails(booking) && <BookingDetails reservation={booking} />}
+          {borrowable && <BookingDetails reservation={borrowable} />}
+          {borrowable?.can_cancel && (
+            <section className="borrower-reservation-actions" aria-label="Borrower actions">
+              <button
+                type="button"
+                className="borrower-action-button borrower-cancel-trigger"
+                onClick={() => {
+                  cancellation.reset()
+                  setConfirmation(borrowable)
+                }}
+              >
+                Cancel reservation
+              </button>
+            </section>
+          )}
         </>
+      )}
+      {confirmation && canBorrow && !sessionExpired && readStatus !== 403 && !notFound && (
+        <CancelReservationDialog
+          booking={confirmation}
+          pending={cancellation.isPending}
+          error={cancellation.error}
+          onClose={() => setConfirmation(null)}
+          onConfirm={confirmCancellation}
+        />
       )}
     </section>
   )

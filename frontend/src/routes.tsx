@@ -8,6 +8,7 @@ import ProvidersPage from './features/catalog/ProvidersPage'
 import ProviderDetailPage from './features/catalog/ProviderDetailPage'
 import ItemTypeManagementPage from './features/catalog/ItemTypeManagementPage'
 import MyReservationsPage from './features/reservations/MyReservationsPage'
+import BorrowerReservationDetailPage from './features/reservations/BorrowerReservationDetailPage'
 import OrgsPage from './features/orgs/OrgsPage'
 import AdminPage from './features/orgs/AdminPage'
 import OperatorPage from './features/loans/OperatorPage'
@@ -31,6 +32,7 @@ export const router = createBrowserRouter([
       { path: 'providers/:providerId/items/:itemId', element: <BrowseItemDetailPage /> },
       { path: 'catalog/manage', element: <ItemTypeManagementPage /> },
       { path: 'reservations', element: <MyReservationsPage /> },
+      { path: 'reservations/:reservationRef', element: <BorrowerReservationDetailPage /> },
       { path: 'orgs', element: <OrgsPage /> },
       { path: 'admin', element: <AdminPage /> },
       { path: 'operator', element: <OperatorPage /> },

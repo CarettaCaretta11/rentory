@@ -1,0 +1,44 @@
+.borrower-reservations {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.borrower-reservations > a {
+  justify-self: start;
+}
+
+.borrower-reservations h1,
+.borrower-reservations h2 {
+  margin: 0 0 0.5rem;
+}
+
+.borrower-reservation-table {
+  min-width: 0;
+  padding: 0;
+}
+
+.borrower-reservation-table table {
+  min-width: 42rem;
+}
+
+.borrower-reservation-table :is(time, .badge) {
+  white-space: nowrap;
+}
+
+.borrower-reservation-details dl {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr);
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+
+.borrower-reservation-details dt {
+  font-weight: 600;
+}
+
+.borrower-reservation-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

@@ -638,7 +638,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Reservations
+         * @description List one borrower organization's reservations, newest first.
+         */
+        get: operations["list_reservations_api_v1_orgs__org_id__reservations_get"];
         put?: never;
         /** Create Reservation */
         post: operations["create_reservation_api_v1_orgs__org_id__reservations_post"];
@@ -662,6 +666,46 @@ export interface paths {
         get: operations["get_reservation_options_api_v1_orgs__org_id__reservation_options_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/reservations/{reservation_ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Reservation
+         * @description Read transaction snapshots within the caller's borrower organization.
+         */
+        get: operations["get_reservation_api_v1_orgs__org_id__reservations__reservation_ref__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/reservations/{reservation_ref}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Reservation
+         * @description Cancel before pickup and return the updated borrower detail.
+         */
+        post: operations["cancel_reservation_api_v1_orgs__org_id__reservations__reservation_ref__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -917,6 +961,84 @@ export interface components {
         Body_upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post: {
             /** File */
             file: string;
+        };
+        /** BorrowerReservationDetail */
+        BorrowerReservationDetail: {
+            /** Number */
+            number: string;
+            /** Provider Name */
+            provider_name: string;
+            /** Item Name */
+            item_name: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /** Quantity */
+            quantity: number;
+            status: components["schemas"]["TransactionStatus"];
+            /** Id */
+            id: number;
+            /** Can Cancel */
+            can_cancel: boolean;
+            /** Purpose */
+            purpose: string;
+            /** Person In Charge Name */
+            person_in_charge_name: string | null;
+            /**
+             * Approval Deadline
+             * Format: date-time
+             */
+            approval_deadline: string;
+            /**
+             * Pickup Deadline
+             * Format: date-time
+             */
+            pickup_deadline: string;
+            counter_at_booking: components["schemas"]["Counter"] | null;
+        };
+        /** BorrowerReservationPage */
+        BorrowerReservationPage: {
+            /** Items */
+            items: components["schemas"]["BorrowerReservationSummary"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** BorrowerReservationSummary */
+        BorrowerReservationSummary: {
+            /** Number */
+            number: string;
+            /** Provider Name */
+            provider_name: string;
+            /** Item Name */
+            item_name: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /** Quantity */
+            quantity: number;
+            status: components["schemas"]["TransactionStatus"];
+            /** Id */
+            id: number;
+            /** Can Cancel */
+            can_cancel: boolean;
         };
         /** BrowseItem */
         BrowseItem: {
@@ -1598,6 +1720,42 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * ViewerReservation
+         * @description BR-ACCESS-01 allowlist. The public number also serves as a detail reference.
+         */
+        ViewerReservation: {
+            /** Number */
+            number: string;
+            /** Provider Name */
+            provider_name: string;
+            /** Item Name */
+            item_name: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /** Quantity */
+            quantity: number;
+            status: components["schemas"]["TransactionStatus"];
+        };
+        /** ViewerReservationPage */
+        ViewerReservationPage: {
+            /** Items */
+            items: components["schemas"]["ViewerReservation"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
         };
     };
     responses: never;
@@ -2958,6 +3116,66 @@ export interface operations {
             };
         };
     };
+    list_reservations_api_v1_orgs__org_id__reservations_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BorrowerReservationPage"] | components["schemas"]["ViewerReservationPage"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Borrowing permission required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_reservation_api_v1_orgs__org_id__reservations_post: {
         parameters: {
             query?: never;
@@ -3108,6 +3326,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReservationValidationResponse"];
+                };
+            };
+        };
+    };
+    get_reservation_api_v1_orgs__org_id__reservations__reservation_ref__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                /** @description Reservation number or numeric ID */
+                reservation_ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BorrowerReservationDetail"] | components["schemas"]["ViewerReservation"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Borrowing permission required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_reservation_api_v1_orgs__org_id__reservations__reservation_ref__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                /** @description Reservation number or numeric ID */
+                reservation_ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BorrowerReservationDetail"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Borrowing permission required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Reservation conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationConflictResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

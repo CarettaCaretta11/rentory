@@ -1,4 +1,4 @@
-"""Borrower-scoped reads and BR-ACCESS-01 response projections."""
+"""Borrower-scoped reads, cancellation, and BR-ACCESS-01 projections."""
 
 from datetime import datetime
 
@@ -8,7 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import User
 from app.core.time import utcnow
-from app.loans.state import TransactionStatus
+from app.loans.models import LoanEventKind
+from app.loans.service import record_event, release_assignments
+from app.loans.state import TransactionStatus, can_transition
+from app.notifications.service import notify
 from app.orgs.models import CAN_BORROW, Membership
 from app.orgs.schemas import Counter
 from app.reservations.models import Reservation
@@ -16,11 +19,25 @@ from app.reservations.schemas import (
     BorrowerReservationDetail,
     BorrowerReservationPage,
     BorrowerReservationSummary,
+    ReservationErrorDetail,
     ViewerReservation,
     ViewerReservationPage,
 )
 
 PAGE_SIZE = 20
+_AFTER_HANDOVER = {
+    TransactionStatus.ON_LOAN,
+    TransactionStatus.PARTIALLY_RETURNED,
+    TransactionStatus.AWAITING_INSPECTION,
+    TransactionStatus.RETURNED,
+    TransactionStatus.CLOSED_INCLUDING_LOSS,
+}
+
+
+class CancellationConflict(ValueError):
+    def __init__(self, detail: ReservationErrorDetail):
+        super().__init__(detail.message)
+        self.detail = detail
 
 
 def _viewer_summary(reservation: Reservation) -> ViewerReservation:
@@ -35,15 +52,40 @@ def _viewer_summary(reservation: Reservation) -> ViewerReservation:
     )
 
 
+def _cancellation_problem(reservation: Reservation, now: datetime) -> ReservationErrorDetail | None:
+    status = reservation.status
+    if reservation.picked_up_at is not None or status in _AFTER_HANDOVER:
+        return ReservationErrorDetail(
+            code="already_handed_over",
+            message=(
+                "This reservation was already handed over. Use Return items for outstanding units."
+            ),
+        )
+    if status == TransactionStatus.EXPIRED:
+        return ReservationErrorDetail(
+            code="reservation_expired", message="This reservation has expired."
+        )
+    if not can_transition(status, TransactionStatus.CANCELLED):
+        return ReservationErrorDetail(
+            code="cancellation_not_allowed",
+            message=(
+                f"A reservation with status {status.value.replace('_', ' ')} cannot be cancelled."
+            ),
+        )
+    if status == TransactionStatus.PENDING_APPROVAL and now >= reservation.approval_deadline:
+        return ReservationErrorDetail(
+            code="approval_deadline_passed", message="The approval deadline has passed."
+        )
+    if status == TransactionStatus.CONFIRMED and now >= reservation.pickup_deadline:
+        return ReservationErrorDetail(
+            code="pickup_deadline_passed", message="The pickup deadline has passed."
+        )
+    return None
+
+
 def can_cancel(reservation: Reservation, now: datetime) -> bool:
-    """Preview BR-RES-05 eligibility. A future write must recheck under lock."""
-    if reservation.picked_up_at is not None:
-        return False
-    if reservation.status == TransactionStatus.PENDING_APPROVAL:
-        return now < reservation.approval_deadline
-    if reservation.status == TransactionStatus.CONFIRMED:
-        return now < reservation.pickup_deadline
-    return False
+    """Preview the same eligibility checks used by the row-locked write."""
+    return _cancellation_problem(reservation, now) is None
 
 
 def _borrower_summary(reservation: Reservation, now: datetime) -> BorrowerReservationSummary:
@@ -94,9 +136,9 @@ def _counter_at_booking(reservation: Reservation) -> Counter | None:
         return None
 
 
-def get_reservation(
-    db: Session, membership: Membership, reservation_ref: str
-) -> ViewerReservation | BorrowerReservationDetail | None:
+def _find_reservation(
+    db: Session, org_id: int, reservation_ref: str, *, lock: bool = False
+) -> Reservation | None:
     if reservation_ref.isascii() and reservation_ref.isdecimal():
         reservation_id = int(reservation_ref)
         if not 1 <= reservation_id <= 2_147_483_647:
@@ -104,17 +146,15 @@ def get_reservation(
         matches = Reservation.id == reservation_id
     else:
         matches = Reservation.number == reservation_ref
-    row = db.scalar(
-        select(Reservation).where(
-            Reservation.borrower_org_id == membership.organization_id, matches
-        )
-    )
-    if row is None:
-        return None
-    if membership.role not in CAN_BORROW:
-        return _viewer_summary(row)
+    query = select(Reservation).where(Reservation.borrower_org_id == org_id, matches)
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    return db.scalar(query)
+
+
+def _borrower_detail(db: Session, row: Reservation, now: datetime) -> BorrowerReservationDetail:
     return BorrowerReservationDetail(
-        **_borrower_summary(row, utcnow()).model_dump(),
+        **_borrower_summary(row, now).model_dump(),
         purpose=row.purpose,
         person_in_charge_name=db.scalar(
             select(User.name).where(User.id == row.person_in_charge_id)
@@ -123,3 +163,40 @@ def get_reservation(
         pickup_deadline=row.pickup_deadline,
         counter_at_booking=_counter_at_booking(row),
     )
+
+
+def get_reservation(
+    db: Session, membership: Membership, reservation_ref: str
+) -> ViewerReservation | BorrowerReservationDetail | None:
+    row = _find_reservation(db, membership.organization_id, reservation_ref)
+    if row is None:
+        return None
+    if membership.role not in CAN_BORROW:
+        return _viewer_summary(row)
+    return _borrower_detail(db, row, utcnow())
+
+
+def cancel_reservation(
+    db: Session, membership: Membership, reservation_ref: str
+) -> BorrowerReservationDetail | None:
+    """Cancel in the caller's transaction, serialized with provider decisions and pickup."""
+    row = _find_reservation(db, membership.organization_id, reservation_ref, lock=True)
+    if row is None:
+        return None
+    now = utcnow()
+    if row.status != TransactionStatus.CANCELLED:
+        problem = _cancellation_problem(row, now)
+        if problem is not None:
+            raise CancellationConflict(problem)
+        row.status = TransactionStatus.CANCELLED
+        release_assignments(db, row.id, now)
+        record_event(db, row.id, LoanEventKind.CANCELLED, membership.user_id, comment=None)
+        notify(
+            db,
+            user_id=row.person_in_charge_id,
+            event_type="reservation.cancelled",
+            event_key=f"reservation:{row.id}:cancelled",
+            title=f"Reservation {row.number} was cancelled",
+            link=f"/reservations/{row.id}",
+        )
+    return _borrower_detail(db, row, now)

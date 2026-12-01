@@ -28,6 +28,9 @@ router = APIRouter(tags=["reservations"])
 Borrower = Annotated[Membership, Depends(require_org_role(*CAN_BORROW))]
 BorrowerMember = Annotated[Membership, Depends(require_org_role())]
 OrgId = Annotated[int, Path(gt=0)]
+ReservationRef = Annotated[
+    str, Path(min_length=1, max_length=20, description="Reservation number or numeric ID")
+]
 
 _ERROR_RESPONSES = {
     401: {"model": ReservationAccessErrorResponse, "description": "Authentication required"},
@@ -129,9 +132,7 @@ def list_reservations(
 @router.get("/orgs/{org_id}/reservations/{reservation_ref}", responses=_READ_ERRORS)
 def get_reservation(
     org_id: OrgId,
-    reservation_ref: Annotated[
-        str, Path(min_length=1, max_length=20, description="Reservation number or numeric ID")
-    ],
+    reservation_ref: ReservationRef,
     member: BorrowerMember,
     db: DbSession,
 ) -> BorrowerReservationDetail | ViewerReservation:
@@ -139,4 +140,29 @@ def get_reservation(
     result = borrower_reads.get_reservation(db, member, reservation_ref)
     if result is None:
         raise HTTPException(404, "Not found")
+    return result
+
+
+@router.post(
+    "/orgs/{org_id}/reservations/{reservation_ref}/cancel",
+    responses={**_READ_ERRORS, 409: _ERROR_RESPONSES[409]},
+)
+def cancel_reservation(
+    org_id: OrgId,
+    reservation_ref: ReservationRef,
+    member: Borrower,
+    db: DbSession,
+) -> BorrowerReservationDetail:
+    """Cancel before pickup and return the updated borrower detail."""
+    try:
+        result = borrower_reads.cancel_reservation(db, member, reservation_ref)
+        if result is None:
+            raise HTTPException(404, "Not found")
+        db.commit()
+    except borrower_reads.CancellationConflict as exc:
+        db.rollback()
+        raise HTTPException(409, exc.detail.model_dump(exclude_none=True)) from exc
+    except Exception:
+        db.rollback()
+        raise
     return result

@@ -7,9 +7,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Resp
 from app.core.db import DbSession
 from app.orgs.deps import require_org_role
 from app.orgs.models import CAN_BORROW, Membership
+from app.reservations import borrower as borrower_reads
 from app.reservations import creation
 from app.reservations.options import reservation_options
 from app.reservations.schemas import (
+    BorrowerReservationDetail,
+    BorrowerReservationPage,
     ReservationAccessErrorResponse,
     ReservationConflictResponse,
     ReservationCreate,
@@ -17,10 +20,13 @@ from app.reservations.schemas import (
     ReservationOptions,
     ReservationOptionsQuery,
     ReservationValidationResponse,
+    ViewerReservation,
+    ViewerReservationPage,
 )
 
 router = APIRouter(tags=["reservations"])
 Borrower = Annotated[Membership, Depends(require_org_role(*CAN_BORROW))]
+BorrowerMember = Annotated[Membership, Depends(require_org_role())]
 OrgId = Annotated[int, Path(gt=0)]
 
 _ERROR_RESPONSES = {
@@ -104,3 +110,33 @@ def get_reservation_options(
         return reservation_options(db, query)
     except creation.ReservationCreationError as exc:
         raise _http_error(exc) from exc
+
+
+_READ_ERRORS = {code: _ERROR_RESPONSES[code] for code in (401, 403, 404)}
+
+
+@router.get("/orgs/{org_id}/reservations", responses=_READ_ERRORS)
+def list_reservations(
+    org_id: OrgId,
+    member: BorrowerMember,
+    db: DbSession,
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> BorrowerReservationPage | ViewerReservationPage:
+    """List one borrower organization's reservations, newest first."""
+    return borrower_reads.list_reservations(db, member, page=page)
+
+
+@router.get("/orgs/{org_id}/reservations/{reservation_ref}", responses=_READ_ERRORS)
+def get_reservation(
+    org_id: OrgId,
+    reservation_ref: Annotated[
+        str, Path(min_length=1, max_length=20, description="Reservation number or numeric ID")
+    ],
+    member: BorrowerMember,
+    db: DbSession,
+) -> BorrowerReservationDetail | ViewerReservation:
+    """Read transaction snapshots within the caller's borrower organization."""
+    result = borrower_reads.get_reservation(db, member, reservation_ref)
+    if result is None:
+        raise HTTPException(404, "Not found")
+    return result

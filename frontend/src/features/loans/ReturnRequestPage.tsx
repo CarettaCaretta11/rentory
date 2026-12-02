@@ -251,7 +251,16 @@ export default function ReturnRequestPage() {
       <ul className="list">
         {v.units.map((u) => (
           <li key={u.asset_id} className="card">
-            {u.asset_number}: {STATE[u.state]}
+            <p>
+              {u.asset_number}: {STATE[u.state]}
+            </p>
+            {u.collected_at && <p className="muted">Collected {formatKst(u.collected_at)} KST</p>}
+            {u.inspection_reason && <p className="muted">{u.inspection_reason}</p>}
+            {u.inspection_photos.map((p) => (
+              <a key={p.id} href={p.url} target="_blank" rel="noreferrer">
+                <img src={p.url} alt={`Inspection photo ${p.id}`} style={thumb} />
+              </a>
+            ))}
           </li>
         ))}
       </ul>
@@ -267,11 +276,12 @@ export default function ReturnRequestPage() {
                   {q.assets
                     .map((a) => {
                       const n = numberOf.get(a.asset_id)
-                      return a.outcome === 'cancelled' ? `${n} (cancelled)` : n
+                      return a.outcome ? `${n} (${a.outcome})` : n
                     })
                     .join(', ')}
                 </p>
                 {q.description && <p className="muted">{q.description}</p>}
+                {q.rejection_reason && <p className="muted">Not accepted: {q.rejection_reason}</p>}
                 <div>
                   {q.photos.map((p) => (
                     <a key={p.id} href={p.url} target="_blank" rel="noreferrer">

@@ -7,6 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.loans.models import ReturnOutcome
 from app.loans.state import AssetProgress, TransactionStatus
+from app.reservations.models import InspectionResult
+
+Comment = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
 class ReservationForOperator(BaseModel):
@@ -59,19 +63,24 @@ class PickupView(BaseModel):
 class PickupIn(BaseModel):
     recipient_id: int
     asset_ids: Annotated[set[int], Field(min_length=1)]  # the units actually handed over
-    comment: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] = ""
-
-
-class ReturnUnitOut(BaseModel):
-    asset_id: int
-    asset_number: str
-    state: AssetProgress
+    comment: Comment = ""
 
 
 class ReturnPhotoOut(BaseModel):
     id: int
     asset_ids: list[int]  # the assets this photo shows
     url: str
+
+
+class ReturnUnitOut(BaseModel):
+    asset_id: int
+    asset_number: str
+    state: AssetProgress
+    collected_at: datetime | None = None
+    inspected_at: datetime | None = None
+    inspection_result: InspectionResult | None = None
+    inspection_reason: str | None = None  # why it was judged damaged
+    inspection_photos: list[ReturnPhotoOut] = []
 
 
 class ReturnRequestAssetOut(BaseModel):
@@ -83,13 +92,15 @@ class ReturnRequestOut(BaseModel):
     id: int
     requester_id: int | None
     description: str | None
+    rejection_reason: str | None
     created_at: datetime
     assets: list[ReturnRequestAssetOut]
     photos: list[ReturnPhotoOut]
 
 
 class ReturnView(BaseModel):
-    """The borrower's return screen (M4): handed-over units and every return request so far."""
+    """The return screen (M4 borrower, M5 operator): handed-over units and every return request
+    so far."""
 
     reservation_id: int
     number: str
@@ -98,7 +109,19 @@ class ReturnView(BaseModel):
     return_by: datetime
     units: list[ReturnUnitOut]
     requests: list[ReturnRequestOut]  # newest first
+    returners: list[RecipientOut] = []  # operator view only: who may hand items back
 
 
 class CancelReturnIn(BaseModel):
     asset_ids: Annotated[set[int], Field(min_length=1)]
+
+
+class CollectIn(BaseModel):
+    asset_ids: Annotated[set[int], Field(min_length=1)]
+    collected_at: datetime | None = None  # when it actually came back; default now
+    returned_by_id: int | None = None  # who brought it, if known
+    comment: Comment = ""
+
+
+class RejectReturnIn(BaseModel):
+    reason: Reason

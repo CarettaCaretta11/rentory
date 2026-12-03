@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { formatKst } from './applications'
+import { CounterSection } from './CounterSection'
 import { useUnsavedChangesGuard } from './leaveGuard'
 import {
   changedFields,
@@ -101,6 +102,9 @@ function PolicyScreen(props: {
   const canEdit = role === 'provider_admin'
   const policy = useLendingPolicy(org.id)
   const pickerId = useId()
+  const [policyDirty, setPolicyDirty] = useState(false)
+  const [counterDirty, setCounterDirty] = useState(false)
+  const leave = useUnsavedChangesGuard(policyDirty || counterDirty)
 
   return (
     <div className="policy-page">
@@ -131,6 +135,7 @@ function PolicyScreen(props: {
 
       <div className="policy-layout">
         <div className="policy-main">
+          <CounterSection providerId={org.id} canEdit={canEdit} onDirtyChange={setCounterDirty} />
           {policy.isPending && <p>Loading the policy…</p>}
           {policy.isError && (
             <div className="policy-callout policy-callout-error" role="alert">
@@ -142,7 +147,11 @@ function PolicyScreen(props: {
           )}
           {policy.data &&
             (canEdit ? (
-              <PolicyEditor providerId={org.id} current={policy.data} />
+              <PolicyEditor
+                providerId={org.id}
+                current={policy.data}
+                onDirtyChange={setPolicyDirty}
+              />
             ) : (
               <PolicySummary version={policy.data} />
             ))}
@@ -150,11 +159,20 @@ function PolicyScreen(props: {
         </div>
         <PolicyHistory providerId={org.id} />
       </div>
+      <LeaveDialog open={leave.asking} onStay={leave.stay} onLeave={leave.leave} />
     </div>
   )
 }
 
-function PolicyEditor({ providerId, current }: { providerId: number; current: PolicyVersion }) {
+function PolicyEditor({
+  providerId,
+  current,
+  onDirtyChange,
+}: {
+  providerId: number
+  current: PolicyVersion
+  onDirtyChange: (dirty: boolean) => void
+}) {
   const save = useSavePolicy(providerId)
   const [baseline, setBaseline] = useState(current)
   const [form, setForm] = useState(() => toForm(current))
@@ -168,7 +186,8 @@ function PolicyEditor({ providerId, current }: { providerId: number; current: Po
   const summaryRef = useRef<HTMLDivElement>(null)
 
   const dirty = !samePolicy(form, toForm(baseline))
-  const leave = useUnsavedChangesGuard(dirty)
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange])
 
   // A newer saved version replaces the form only while nothing is being edited.
   if (current.version !== baseline.version && !dirty && !save.isPending) {
@@ -446,8 +465,6 @@ function PolicyEditor({ providerId, current }: { providerId: number; current: Po
           </button>
         </div>
       </div>
-
-      <LeaveDialog open={leave.asking} onStay={leave.stay} onLeave={leave.leave} />
     </form>
   )
 }
@@ -607,7 +624,7 @@ function LeaveDialog(props: { open: boolean; onStay: () => void; onLeave: () => 
     >
       <h2 id="policy-leave-title">Discard unsaved changes?</h2>
       <p id="policy-leave-text">
-        Your changes to the lending policy haven't been saved. If you leave now, they will be lost.
+        Your changes on this page haven't been saved. If you leave now, they will be lost.
       </p>
       <div className="policy-buttons">
         <button

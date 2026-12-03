@@ -631,6 +631,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Reservation */
+        post: operations["create_reservation_api_v1_orgs__org_id__reservations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/reservation-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Reservation Options
+         * @description Preview policy-only options. Creation rechecks policy, permissions and inventory.
+         */
+        get: operations["get_reservation_options_api_v1_orgs__org_id__reservation_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers/{provider_id}/reservations": {
         parameters: {
             query?: never;
@@ -1047,6 +1084,60 @@ export interface components {
             /** Location Guidance */
             location_guidance: string;
         };
+        /** CreationReceipt */
+        CreationReceipt: {
+            /** Id */
+            id: number;
+            /** Number */
+            number: string;
+            /** Borrower Org Id */
+            borrower_org_id: number;
+            /** Provider Id */
+            provider_id: number;
+            /** Provider Name */
+            provider_name: string;
+            /** Item Type Id */
+            item_type_id: number;
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /** Purpose */
+            purpose: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Initial Status
+             * @constant
+             */
+            initial_status: "pending_approval";
+            /**
+             * Approval Deadline
+             * Format: date-time
+             */
+            approval_deadline: string;
+            /**
+             * Pickup Deadline
+             * Format: date-time
+             */
+            pickup_deadline: string;
+            /** Policy Version */
+            policy_version: number;
+            counter: components["schemas"]["Counter"];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1259,6 +1350,52 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** RequestValidationDetail */
+        RequestValidationDetail: {
+            /** Loc */
+            loc: (string | number)[];
+            /** Msg */
+            msg: string;
+            /** Type */
+            type: string;
+        };
+        /** ReservationAccessErrorResponse */
+        ReservationAccessErrorResponse: {
+            /** Detail */
+            detail: string;
+        };
+        /** ReservationConflictResponse */
+        ReservationConflictResponse: {
+            detail: components["schemas"]["ReservationErrorDetail"];
+        };
+        /** ReservationCreate */
+        ReservationCreate: {
+            /** Item Type Id */
+            item_type_id: number;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /** Purpose */
+            purpose: string;
+        };
+        /** ReservationErrorDetail */
+        ReservationErrorDetail: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Field */
+            field?: string | null;
+        };
         /**
          * ReservationForOperator
          * @description What a provider operator sees in the review list (no emails or student IDs).
@@ -1308,6 +1445,66 @@ export interface components {
             recipient_id: number | null;
             /** Picked Up At */
             picked_up_at: string | null;
+        };
+        /** ReservationOptions */
+        ReservationOptions: {
+            provider: components["schemas"]["ReservationResource"];
+            item: components["schemas"]["ReservationResource"];
+            counter: components["schemas"]["Counter"];
+            policy: components["schemas"]["ReservationPolicySummary"];
+            /**
+             * Earliest Start At
+             * Format: date-time
+             */
+            earliest_start_at: string;
+            /**
+             * Latest Start At
+             * Format: date-time
+             */
+            latest_start_at: string;
+            /** Permissible End Times */
+            permissible_end_times: string[];
+        };
+        /** ReservationPolicySummary */
+        ReservationPolicySummary: {
+            /** Version */
+            version: number;
+            /** Max Period Minutes */
+            max_period_minutes: number;
+            /** Min Lead Minutes */
+            min_lead_minutes: number;
+            /** Advance Limit Minutes */
+            advance_limit_minutes: number;
+            /** Max Quantity Per Reservation */
+            max_quantity_per_reservation: number;
+            /** Max Active Reservations Per Org */
+            max_active_reservations_per_org: number;
+            /** Operating Weekdays */
+            operating_weekdays: number[];
+            /**
+             * Opening Time
+             * Format: time
+             */
+            opening_time: string;
+            /**
+             * Closing Time
+             * Format: time
+             */
+            closing_time: string;
+            /** Closure Dates */
+            closure_dates: string[];
+        };
+        /** ReservationResource */
+        ReservationResource: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** ReservationValidationResponse */
+        ReservationValidationResponse: {
+            /** Detail */
+            detail: components["schemas"]["ReservationErrorDetail"] | components["schemas"]["RequestValidationDetail"][];
         };
         /**
          * Role
@@ -2757,6 +2954,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_reservation_api_v1_orgs__org_id__reservations_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 1–128 visible ASCII characters */
+                "Idempotency-Key": string;
+            };
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReservationCreate"];
+            };
+        };
+        responses: {
+            /** @description Matching idempotent replay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreationReceipt"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreationReceipt"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Borrowing permission required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Reservation conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationConflictResponse"];
+                };
+            };
+            /** @description Invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationValidationResponse"];
+                };
+            };
+        };
+    };
+    get_reservation_options_api_v1_orgs__org_id__reservation_options_get: {
+        parameters: {
+            query: {
+                item_type_id: number;
+                start_at?: string | null;
+                return_date?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationOptions"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Borrowing permission required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Reservation conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationConflictResponse"];
+                };
+            };
+            /** @description Invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationValidationResponse"];
                 };
             };
         };

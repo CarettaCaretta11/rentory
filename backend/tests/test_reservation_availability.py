@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import event
 
 from app.catalog.models import Asset, AssetOperatingStatus, Category, ItemType, LendingTarget
 from app.loans.state import AssetProgress, TransactionStatus
@@ -143,6 +144,108 @@ def _count(db, item_type, start=START, end=None, exclude_reservation_id=None):
         end=end,
         exclude_reservation_id=exclude_reservation_id,
     )
+
+
+def test_eligible_ids_keep_item_groups_and_respect_locked_candidates(availability_data, db):
+    data = availability_data
+    item = data["item_type"]
+    other = ItemType(
+        provider_id=item.provider_id,
+        category_id=item.category_id,
+        name="Other item",
+        description="Other item type",
+        lending_target=LendingTarget.BOTH,
+    )
+    db.add(other)
+    db.flush()
+    free, restricted_out, booked = [data["asset"]() for _ in range(3)]
+    repair = data["asset"](status=AssetOperatingStatus.UNDER_REPAIR)
+    other_free = data["asset"](item_type=other)
+    data["assign"](booked)
+    period = dict(item_type_ids=[item.id, other.id, -1, item.id], start=START, end=END)
+
+    assert service.eligible_asset_ids_by_item_type(db, **period) == {
+        item.id: {free.id, restricted_out.id},
+        other.id: {other_free.id},
+        -1: set(),
+    }
+    assert service.eligible_asset_ids_by_item_type(
+        db, **period, candidate_asset_ids={free.id, booked.id, repair.id}
+    ) == {item.id: {free.id}, other.id: set(), -1: set()}
+    assert service.eligible_asset_ids_by_item_type(db, **period, candidate_asset_ids=set()) == {
+        item.id: set(),
+        other.id: set(),
+        -1: set(),
+    }
+
+
+def test_eligible_ids_distinguish_logical_expiration_exclusion_and_inspection(
+    availability_data, db
+):
+    data = availability_data
+    expired, held, inspecting, overdue, ready, not_ready = [data["asset"]() for _ in range(6)]
+    data["assign"](expired, reservation=data["reservation"](approval_deadline=NOW))
+    active, _ = data["assign"](held)
+    data["assign"](inspecting, released_at=NOW, asset_state=AssetProgress.AWAITING_INSPECTION)
+    data["assign"](
+        overdue,
+        reservation=data["reservation"](status=TransactionStatus.ON_LOAN, end_at=NOW),
+        asset_state=AssetProgress.AWAITING_ONLINE_CONFIRMATION,
+        blocked_from=NOW - timedelta(hours=2),
+        blocked_until=NOW + timedelta(hours=1),
+    )
+    for asset, inspection_delay in ((ready, timedelta()), (not_ready, timedelta(microseconds=1))):
+        data["assign"](
+            asset,
+            released_at=NOW,
+            asset_state=AssetProgress.INSPECTED_NORMAL,
+            blocked_from=START - timedelta(hours=3),
+            blocked_until=START,
+            collected_at=START - timedelta(hours=1),
+            inspected_at=START + inspection_delay,
+        )
+    item_id = data["item_type"].id
+    period = dict(item_type_ids=[item_id], start=START, end=END)
+    assert service.eligible_asset_ids_by_item_type(db, **period, at=NOW) == {
+        item_id: {expired.id, overdue.id, ready.id}
+    }
+    assert service.eligible_asset_ids_by_item_type(
+        db,
+        **period,
+        at=NOW + timedelta(microseconds=1),
+        exclude_reservation_id=active.id,
+    ) == {item_id: {expired.id, held.id, ready.id}}
+
+
+def test_batch_uses_three_queries_with_multiple_item_types(availability_data, db):
+    data = availability_data
+    item = data["item_type"]
+    other = ItemType(
+        provider_id=item.provider_id,
+        category_id=item.category_id,
+        name="Other item",
+        description="Other item type",
+        lending_target=LendingTarget.BOTH,
+    )
+    db.add(other)
+    db.flush()
+    data["asset"]()
+    data["asset"](item_type=other)
+    item_ids = [item.id, other.id]
+    statements = []
+
+    def track_statement(_conn, _cursor, statement, _params, _context, _executemany):
+        statements.append(statement)
+
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", track_statement)
+    try:
+        assert service.availability_by_item_type(
+            db, item_type_ids=item_ids, start=START, end=END
+        ) == dict.fromkeys(item_ids, 1)
+    finally:
+        event.remove(connection, "before_cursor_execute", track_statement)
+    assert len(statements) == 3
 
 
 def test_no_assets_and_unknown_item_type_return_zero(availability_data, db):

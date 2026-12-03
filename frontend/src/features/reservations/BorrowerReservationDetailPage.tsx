@@ -217,7 +217,7 @@ function ReservationDetails({
             <section className="borrower-reservation-actions" aria-label="Borrower actions">
               {canReturn && (
                 <Link
-                  className="borrower-reservation-link"
+                  className="borrower-action-button borrower-return-action"
                   to={`/reservations/${borrowable.id}/return`}
                 >
                   Return items

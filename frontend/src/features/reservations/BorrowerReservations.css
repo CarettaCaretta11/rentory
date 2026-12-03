@@ -234,14 +234,40 @@
   outline-offset: 2px;
 }
 
+.borrower-reservation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.borrower-reservation-actions .borrower-action-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.borrower-return-action {
+  border-color: #174b91;
+  background: #174b91;
+  color: #fff;
+  text-decoration: none;
+}
+
+.borrower-return-action:hover {
+  background: #103d79;
+}
+
 .borrower-cancel-trigger {
-  border-color: #fecaca;
-  background: #fef2f2;
-  color: #991b1b;
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
 }
 
 .borrower-cancel-trigger:hover {
-  background: #fee2e2;
+  background: #991b1b;
 }
 
 .borrower-cancel-keep {

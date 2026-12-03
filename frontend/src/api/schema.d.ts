@@ -302,6 +302,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/{provider_id}/counter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Counter
+         * @description None until a Provider Admin sets one; until then the provider can't take reservations.
+         */
+        get: operations["counter_api_v1_providers__provider_id__counter_get"];
+        /** Update Counter */
+        put: operations["update_counter_api_v1_providers__provider_id__counter_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/applications": {
         parameters: {
             query?: never;
@@ -1236,6 +1257,13 @@ export interface components {
          * @description The provider's single handover/collection place (BR-RES-02).
          */
         Counter: {
+            /** Place Name */
+            place_name: string;
+            /** Location Guidance */
+            location_guidance: string;
+        };
+        /** CounterUpdate */
+        CounterUpdate: {
             /** Place Name */
             place_name: string;
             /** Location Guidance */
@@ -2357,6 +2385,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LendingPolicyVersionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    counter_api_v1_providers__provider_id__counter_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Counter"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_counter_api_v1_providers__provider_id__counter_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounterUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Counter"];
                 };
             };
             /** @description Validation Error */

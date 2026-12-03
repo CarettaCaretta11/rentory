@@ -267,6 +267,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/{provider_id}/lending-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lending Policy */
+        get: operations["lending_policy_api_v1_providers__provider_id__lending_policy_get"];
+        /** Update Lending Policy */
+        put: operations["update_lending_policy_api_v1_providers__provider_id__lending_policy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/lending-policy/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lending Policy Versions */
+        get: operations["lending_policy_versions_api_v1_providers__provider_id__lending_policy_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/applications": {
         parameters: {
             query?: never;
@@ -1381,6 +1416,91 @@ export interface components {
             /** Content Url */
             content_url: string;
         };
+        /** LendingPolicyConflictDetail */
+        LendingPolicyConflictDetail: {
+            /**
+             * Code
+             * @default policy_version_conflict
+             * @constant
+             */
+            code: "policy_version_conflict";
+            /** Message */
+            message: string;
+            current: components["schemas"]["LendingPolicyVersionOut"];
+        };
+        /** LendingPolicyConflictResponse */
+        LendingPolicyConflictResponse: {
+            detail: components["schemas"]["LendingPolicyConflictDetail"];
+        };
+        /**
+         * LendingPolicyUpdate
+         * @description A save from the settings form. Messages are in hours because the form is (BR-RES-08).
+         */
+        LendingPolicyUpdate: {
+            /** Max Period Minutes */
+            max_period_minutes: number;
+            /** Min Lead Minutes */
+            min_lead_minutes: number;
+            /** Advance Limit Minutes */
+            advance_limit_minutes: number;
+            /** Max Quantity Per Reservation */
+            max_quantity_per_reservation: number;
+            /** Max Active Reservations Per Org */
+            max_active_reservations_per_org: number;
+            /** Extension Minutes */
+            extension_minutes: number;
+            /** Extension Total Minutes */
+            extension_total_minutes: number;
+            /** Operating Weekdays */
+            operating_weekdays: number[];
+            /**
+             * Opening Time
+             * Format: time
+             */
+            opening_time: string;
+            /**
+             * Closing Time
+             * Format: time
+             */
+            closing_time: string;
+            /** Base Version */
+            base_version: number;
+        };
+        /** LendingPolicyVersionOut */
+        LendingPolicyVersionOut: {
+            /** Max Period Minutes */
+            max_period_minutes: number;
+            /** Min Lead Minutes */
+            min_lead_minutes: number;
+            /** Advance Limit Minutes */
+            advance_limit_minutes: number;
+            /** Max Quantity Per Reservation */
+            max_quantity_per_reservation: number;
+            /** Max Active Reservations Per Org */
+            max_active_reservations_per_org: number;
+            /** Extension Minutes */
+            extension_minutes: number;
+            /** Extension Total Minutes */
+            extension_total_minutes: number;
+            /** Operating Weekdays */
+            operating_weekdays: number[];
+            /**
+             * Opening Time
+             * Format: time
+             */
+            opening_time: string;
+            /**
+             * Closing Time
+             * Format: time
+             */
+            closing_time: string;
+            /** Version */
+            version: number;
+            /** Saved At */
+            saved_at: string | null;
+            /** Saved By */
+            saved_by: string | null;
+        };
         /**
          * LendingTarget
          * @enum {string}
@@ -2131,6 +2251,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lending_policy_api_v1_providers__provider_id__lending_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingPolicyVersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_lending_policy_api_v1_providers__provider_id__lending_policy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LendingPolicyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingPolicyVersionOut"];
+                };
+            };
+            /** @description Stale version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingPolicyConflictResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lending_policy_versions_api_v1_providers__provider_id__lending_policy_history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingPolicyVersionOut"][];
                 };
             };
             /** @description Validation Error */

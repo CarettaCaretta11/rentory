@@ -132,6 +132,9 @@ function ReservationDetails({
   const notFound = readStatus === 404
   const booking = sessionExpired || readStatus === 403 || notFound ? null : reservation.data
   const borrowable = booking && canBorrow && hasBookingDetails(booking) ? booking : null
+  const canReturn =
+    borrowable !== null &&
+    (borrowable.status === 'on_loan' || borrowable.status === 'partially_returned')
 
   function confirmCancellation() {
     if (submitting.current) return
@@ -210,18 +213,28 @@ function ReservationDetails({
             </dl>
           </section>
           {borrowable && <BookingDetails reservation={borrowable} />}
-          {borrowable?.can_cancel && (
+          {(borrowable?.can_cancel || canReturn) && (
             <section className="borrower-reservation-actions" aria-label="Borrower actions">
-              <button
-                type="button"
-                className="borrower-action-button borrower-cancel-trigger"
-                onClick={() => {
-                  cancellation.reset()
-                  setConfirmation(borrowable)
-                }}
-              >
-                Cancel reservation
-              </button>
+              {canReturn && (
+                <Link
+                  className="borrower-reservation-link"
+                  to={`/reservations/${borrowable.id}/return`}
+                >
+                  Return items
+                </Link>
+              )}
+              {borrowable?.can_cancel && (
+                <button
+                  type="button"
+                  className="borrower-action-button borrower-cancel-trigger"
+                  onClick={() => {
+                    cancellation.reset()
+                    setConfirmation(borrowable)
+                  }}
+                >
+                  Cancel reservation
+                </button>
+              )}
             </section>
           )}
         </>

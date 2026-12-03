@@ -1,7 +1,7 @@
 """add lending policy versions
 
 Revision ID: 188d3e684c30
-Revises: 9d70ec48ecf3
+Revises: 8e2df949a8c4
 Create Date: 2026-11-29 17:05:15.943708
 """
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "188d3e684c30"
-down_revision: str | None = "9d70ec48ecf3"
+down_revision: str | None = "8e2df949a8c4"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

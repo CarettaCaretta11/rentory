@@ -19,11 +19,12 @@ from sqlalchemy import select
 from app.core import storage
 from app.core.db import DbSession
 from app.core.time import utcnow
-from app.loans import returns, service
+from app.loans import returns, service, tasks
 from app.loans.models import InspectionPhoto, ReturnPhoto
 from app.loans.schemas import (
     CancelReturnIn,
     CollectIn,
+    OperatorTasks,
     PickupIn,
     PickupView,
     RejectIn,
@@ -42,6 +43,12 @@ Operator = Annotated[Membership, Depends(require_provider_role())]
 Borrower = Annotated[Membership, Depends(require_org_role(*CAN_BORROW))]  # BR-RETURN-02
 PAGE_SIZE = 20  # BR-LIST-01
 _PHOTO_LINKS = TypeAdapter(list[set[int]])
+
+
+@router.get("/providers/{provider_id}/tasks")
+def operator_tasks(provider_id: int, op: Operator, db: DbSession) -> OperatorTasks:
+    """The operator task list (M6). The screen polls it every 30 s (INT-COMM-06)."""
+    return tasks.operator_tasks(db, provider_id, utcnow())
 
 
 @router.get("/providers/{provider_id}/reservations", response_model=list[ReservationForOperator])

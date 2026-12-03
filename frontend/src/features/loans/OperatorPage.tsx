@@ -1,5 +1,101 @@
-import Placeholder from '../../components/Placeholder'
+import { useState } from 'react'
+import { Link } from 'react-router'
+import type { components } from '../../api/schema'
+import { usePolling } from '../../api/usePolling'
+import { useActiveOrg } from '../orgs'
+import { formatKst } from '../orgs/applications'
+
+/**
+ * M6: the operator task list (MAIL-EVENT-03, UI-OPERATOR-01). Polls every 30 s (INT-COMM-06);
+ * every row opens that reservation's operator page. Owner: Minh.
+ */
+
+type Tasks = components['schemas']['OperatorTasks']
+
+const SECTIONS: [keyof Tasks, string, string][] = [
+  ['reviews', 'Pending reviews', 'Decide by'],
+  ['pickups', "Today's pickups", 'Starts'],
+  ['online_returns', 'Awaiting online confirmation', 'Sent'],
+  ['inspections', 'Awaiting inspection', 'Collected'],
+  ['overdue', 'Overdue', 'Was due'],
+]
+
+const row = { display: 'block', color: 'inherit', textDecoration: 'none' } as const
+
+function TaskList({ providerId }: { providerId: number }) {
+  const tasks = usePolling<Tasks>(
+    ['provider', providerId, 'tasks'],
+    `/providers/${providerId}/tasks`,
+  )
+  if (tasks.isPending) return <p>Loading…</p>
+  if (tasks.isError) return <p className="error">Couldn't load the tasks. Please refresh.</p>
+
+  return SECTIONS.map(([key, title, when]) => {
+    const rows = tasks.data[key]
+    return (
+      <section key={key}>
+        <h2>
+          {title} ({rows.length})
+        </h2>
+        {rows.length === 0 ? (
+          <p className="muted">Nothing here.</p>
+        ) : (
+          <ul className="list">
+            {rows.map((t) => (
+              <li key={t.reservation_id}>
+                <Link
+                  className="card"
+                  style={row}
+                  to={`/operator/${providerId}/reservations/${t.reservation_id}`}
+                >
+                  <strong>{t.number}</strong> · {t.borrower}
+                  <br />
+                  {t.units} x {t.item_name}
+                  <br />
+                  <span className={t.late ? 'error' : 'muted'}>
+                    {when} {formatKst(t.at)} KST
+                    {t.late && key !== 'overdue' && ' · waiting over 24 h'}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    )
+  })
+}
 
 export default function OperatorPage() {
-  return <Placeholder title="Operator tasks" owner="Minh" brief="docs/tasks/minh.md" />
+  const { providerMemberships, isPending } = useActiveOrg()
+  const [picked, setPicked] = useState(0)
+  const providerId = picked || providerMemberships[0]?.org.id || 0
+
+  if (isPending) return <div>Loading…</div>
+  if (providerMemberships.length === 0) {
+    return (
+      <div>
+        <h1>Operator tasks</h1>
+        <p className="muted">You're not an operator of any provider.</p>
+      </div>
+    )
+  }
+  return (
+    <div>
+      <h1>Operator tasks</h1>
+      {providerMemberships.length > 1 && (
+        <label>
+          Provider{' '}
+          <select value={providerId} onChange={(e) => setPicked(Number(e.target.value))}>
+            {providerMemberships.map((m) => (
+              <option key={m.org.id} value={m.org.id}>
+                {m.org.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <TaskList key={providerId} providerId={providerId} />
+    </div>
+  )
 }

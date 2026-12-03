@@ -21,6 +21,7 @@ from app.orgs.models import (
 from app.orgs.schemas import (
     ApplicationIn,
     Counter,
+    CounterUpdate,
     LendingPolicy,
     LendingPolicyConflictDetail,
     LendingPolicySettings,
@@ -80,6 +81,20 @@ def get_counter(db: Session, provider_id: int) -> Counter | None:
     )
     if row is None:
         return None
+    return Counter(place_name=row.place_name, location_guidance=row.location_guidance)
+
+
+def save_counter(db: Session, provider_id: int, admin: User, data: CounterUpdate) -> Counter:
+    """Set the provider's counter. Does not commit. Locks the provider row first, as reservation
+    intake expects of policy writers.
+    """
+    db.execute(select(Organization.id).where(Organization.id == provider_id).with_for_update())
+    row = db.get(ProviderCounter, provider_id) or ProviderCounter(provider_id=provider_id)
+    row.place_name = data.place_name
+    row.location_guidance = data.location_guidance
+    row.updated_by_id = admin.id
+    db.add(row)
+    db.flush()
     return Counter(place_name=row.place_name, location_guidance=row.location_guidance)
 
 

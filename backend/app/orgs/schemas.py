@@ -93,6 +93,11 @@ class Counter(BaseModel):
     location_guidance: str  # 1-200
 
 
+class CounterUpdate(BaseModel):
+    place_name: _trimmed_text(100)
+    location_guidance: _trimmed_text(200)
+
+
 class LendingPolicy(BaseModel):
     """A provider's lending policy at one version (BR-RES-08). Contract: Lull + Minh read it.
 

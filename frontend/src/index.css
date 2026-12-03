@@ -917,7 +917,7 @@ button {
   gap: 12px;
   margin-top: 18px;
 }
-.catalog-page .primary-button {
+:is(.catalog-page, .reservation-receipt) .primary-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -928,7 +928,7 @@ button {
   color: #fff;
   padding: 8px 14px;
 }
-.catalog-page .primary-button:hover:not(:disabled) {
+:is(.catalog-page, .reservation-receipt) .primary-button:hover:not(:disabled) {
   background: #103d79;
 }
 .catalog-page .text-button {

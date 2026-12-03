@@ -1,5 +1,6 @@
 """Reservation logic other areas call. Owner: Lull."""
 
+from collections.abc import Collection
 from datetime import datetime, timedelta
 
 from sqlalchemy import or_, select
@@ -55,26 +56,49 @@ def availability_by_item_type(
     exclude_reservation_id: int | None = None,
 ) -> dict[int, int]:
     """Apply the same whole-period rules to a batch with a single availability snapshot."""
+    eligible = eligible_asset_ids_by_item_type(
+        db,
+        item_type_ids=item_type_ids,
+        start=start,
+        end=end,
+        exclude_reservation_id=exclude_reservation_id,
+    )
+    return {item_type_id: len(asset_ids) for item_type_id, asset_ids in eligible.items()}
+
+
+def eligible_asset_ids_by_item_type(
+    db: Session,
+    *,
+    item_type_ids: list[int],
+    start: datetime,
+    end: datetime,
+    exclude_reservation_id: int | None = None,
+    candidate_asset_ids: Collection[int] | None = None,
+    at: datetime | None = None,
+    refresh_loaded: bool = False,
+) -> dict[int, set[int]]:
+    """Select whole-period eligible units, optionally restricted to already locked asset IDs."""
     _require_aware_interval(start, end)
     if start >= end:
         raise ValueError("start must be before end")
 
-    counts = dict.fromkeys(item_type_ids, 0)
-    if not counts:
-        return counts
-    now = utcnow()
+    eligible: dict[int, set[int]] = {item_type_id: set() for item_type_id in item_type_ids}
+    if not eligible or (candidate_asset_ids is not None and not candidate_asset_ids):
+        return eligible
+    now = utcnow() if at is None else at
     requested = assignment_interval(start, end)
-    rows = db.execute(
-        select(Asset.id, Asset.item_type_id).where(
-            Asset.item_type_id.in_(counts),
-            Asset.operating_status == AssetOperatingStatus.NORMAL,
-        )
+    asset_query = select(Asset.id, Asset.item_type_id).where(
+        Asset.item_type_id.in_(eligible),
+        Asset.operating_status == AssetOperatingStatus.NORMAL,
     )
+    if candidate_asset_ids is not None:
+        asset_query = asset_query.where(Asset.id.in_(candidate_asset_ids))
+    rows = db.execute(asset_query)
     item_by_asset = {asset_id: item_type_id for asset_id, item_type_id in rows}
     candidates = set(item_by_asset)
     candidates.difference_update(_blocked_asset_ids(db, at=now, asset_ids=candidates))
     if not candidates:
-        return counts
+        return eligible
 
     query = (
         select(ReservationAsset, Reservation)
@@ -95,6 +119,9 @@ def availability_by_item_type(
     )
     if exclude_reservation_id is not None:
         query = query.where(ReservationAsset.reservation_id != exclude_reservation_id)
+    if refresh_loaded:
+        # Intake can have waited for a lifecycle change since these objects were loaded.
+        query = query.execution_options(populate_existing=True)
 
     for assignment, reservation in db.execute(query).all():
         if _assignment_is_logically_expired(assignment, reservation, now):
@@ -103,8 +130,8 @@ def availability_by_item_type(
             candidates.discard(assignment.asset_id)
 
     for asset_id in candidates:
-        counts[item_by_asset[asset_id]] += 1
-    return counts
+        eligible[item_by_asset[asset_id]].add(asset_id)
+    return eligible
 
 
 def _require_aware_interval(start: datetime, end: datetime) -> None:

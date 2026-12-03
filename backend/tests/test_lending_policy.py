@@ -4,8 +4,14 @@ from datetime import date, time, timedelta
 
 import pytest
 
-from app.orgs.models import LendingPolicyVersion, Organization, OrgKind, OrgStatus
-from app.orgs.schemas import LendingPolicy
+from app.orgs.models import (
+    LendingPolicyVersion,
+    Organization,
+    OrgKind,
+    OrgStatus,
+    ProviderCounter,
+)
+from app.orgs.schemas import Counter, LendingPolicy
 from app.orgs.service import get_lending_policy
 
 
@@ -82,6 +88,14 @@ def test_get_lending_policy_returns_latest_saved_version(db):
     db.flush()
     p = get_lending_policy(db, provider.id)
     assert (p.version, p.max_period) == (2, timedelta(minutes=90))
+
+
+def test_get_lending_policy_includes_current_counter(db):
+    provider = _org(db, OrgKind.PROVIDER)
+    db.add(ProviderCounter(provider_id=provider.id, place_name="Office", location_guidance="2F"))
+    db.flush()
+    p = get_lending_policy(db, provider.id)
+    assert p.counter == Counter(place_name="Office", location_guidance="2F")
 
 
 def test_get_lending_policy_still_works_for_terminated_provider(db):

@@ -163,3 +163,26 @@ class LendingPolicyVersion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     created_by: Mapped["User | None"] = relationship(lazy="raise")
+
+
+class ProviderCounter(Base):
+    """The provider's single handover/collection place (BR-RES-02). Not versioned: BR-RES-08
+    applies the current counter to existing reservations too; a reservation's
+    `counter_snapshot` only records the counter at submission.
+    """
+
+    __tablename__ = "provider_counters"
+    __table_args__ = (
+        CheckConstraint("length(trim(place_name)) > 0", name="place_name_not_blank"),
+        CheckConstraint("length(trim(location_guidance)) > 0", name="guidance_not_blank"),
+    )
+
+    provider_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True
+    )
+    place_name: Mapped[str] = mapped_column(String(100))
+    location_guidance: Mapped[str] = mapped_column(String(200))
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

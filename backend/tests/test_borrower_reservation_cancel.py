@@ -198,6 +198,7 @@ def test_cancellation_rolls_back_status_release_event_and_notification(
         raise RuntimeError("Simulated failure after enqueueing cancellation")
 
     monkeypatch.setattr(borrower, "notify", fail_after_flush)
+    monkeypatch.setattr(borrower, "utcnow", lambda: NOW)
     assert api_client.post(_base(intake["org"], result.receipt.id) + "/cancel").status_code == 500
     with Session(engine) as db:
         row = db.get(Reservation, result.receipt.id)

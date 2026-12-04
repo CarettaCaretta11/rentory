@@ -12,7 +12,10 @@ from app.auth.deps import CurrentSession, CurrentUser, UntouchedSession
 from app.auth.models import User
 from app.auth.schemas import (
     LoginIn,
+    PasswordChangeIn,
+    ProfileIn,
     ReauthIn,
+    SessionOut,
     SignupCodeIn,
     SignupCompleteIn,
     SignupTicketOut,
@@ -21,12 +24,17 @@ from app.auth.schemas import (
 )
 from app.auth.service import (
     FieldError,
+    change_password,
     complete_signup,
     create_session,
     grant_reauth,
     issue_signup_code,
+    list_sessions,
     log_in,
+    revoke_own_session,
     revoke_session,
+    session_deadline,
+    update_profile,
     verify_signup_code,
 )
 from app.core.config import settings
@@ -84,6 +92,51 @@ def reauth(body: ReauthIn, sess: UntouchedSession, db: DbSession) -> None:
         grant_reauth(db, sess, password=body.password, action=body.action, target=body.target)
     except FieldError as e:
         raise field_error(e) from None
+
+
+@router.patch("/me", response_model=UserOut)
+def edit_profile(body: ProfileIn, user: CurrentUser, db: DbSession) -> User:
+    """Change my name and/or student ID. The email is fixed (AUTH-USER-04/12)."""
+    try:
+        return update_profile(db, user, name=body.name, student_id=body.student_id)
+    except FieldError as e:
+        raise field_error(e) from None
+
+
+@router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
+def password_change(body: PasswordChangeIn, sess: CurrentSession, db: DbSession) -> None:
+    """Change my password. Needs re-auth first: action "auth.password.change", target = my
+    user id; without it the answer is 403 "reauth_required". Logs out every other session
+    and emails a notice (AUTH-USER-12, AUTH-NOTICE-03)."""
+    try:
+        change_password(db, sess, body.new_password)
+    except FieldError as e:
+        raise field_error(e) from None
+
+
+@router.get("/sessions", response_model=list[SessionOut])
+def sessions(sess: CurrentSession, db: DbSession) -> list[SessionOut]:
+    """My live sessions, most recently active first. No IPs or locations (AUTH-SESSION-06)."""
+    return [
+        SessionOut(
+            id=s.id,
+            created_at=s.created_at,
+            last_active_at=s.last_active_at,
+            expires_at=session_deadline(s),
+            current=s.id == sess.id,
+        )
+        for s in list_sessions(db, sess.user_id)
+    ]
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def session_revoke(
+    session_id: int, sess: CurrentSession, db: DbSession, response: Response
+) -> None:
+    """Log out one of my sessions. Another session needs re-auth first: action
+    "auth.session.revoke", target = that session's id. My current one needs none."""
+    if revoke_own_session(db, sess, session_id):
+        response.delete_cookie(settings.session_cookie_name, path="/")
 
 
 @router.post("/signup/code", status_code=status.HTTP_202_ACCEPTED)

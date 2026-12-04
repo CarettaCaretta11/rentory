@@ -37,7 +37,14 @@ def notify(
     link: str | None = None,
     event_key: str | None = None,
     send_email: bool = True,
+    essential: bool = False,
 ) -> Notification | None:
+    """Add a notification-tab entry and, unless the user turned emails off, an email.
+
+    `essential=True` emails even when they did (security-relevant notices, AUTH-NOTICE-05).
+    Authentication emails (codes, "password changed") use queue_email() directly and never
+    look at the preference.
+    """
     if event_key is not None:
         exists = db.scalar(
             select(Notification.id).where(
@@ -50,9 +57,9 @@ def notify(
         user_id=user_id, event_type=event_type, event_key=event_key, title=title, link=link
     )
     db.add(n)
-    # TODO(Dat): respect the user's email preference (MAIL-PREF-01) before queueing.
     user = db.get(User, user_id)
-    if send_email and user is not None:
+    wants_email = user is not None and (essential or user.email_notifications)  # MAIL-PREF-01
+    if send_email and wants_email:
         url = f"{settings.frontend_url}{link or '/notifications'}"
         queue_email(
             db,

@@ -12,6 +12,7 @@ from app.auth.deps import CurrentSession, CurrentUser, UntouchedSession
 from app.auth.models import User
 from app.auth.schemas import (
     LoginIn,
+    NotificationSettingsIn,
     PasswordChangeIn,
     ProfileIn,
     ReauthIn,
@@ -101,6 +102,15 @@ def edit_profile(body: ProfileIn, user: CurrentUser, db: DbSession) -> User:
         return update_profile(db, user, name=body.name, student_id=body.student_id)
     except FieldError as e:
         raise field_error(e) from None
+
+
+@router.put("/me/notification-settings", response_model=UserOut)
+def notification_settings(body: NotificationSettingsIn, user: CurrentUser, db: DbSession) -> User:
+    """Turn emails for ordinary notifications on or off (MAIL-PREF-01). Security and sign-in
+    emails are always sent, and the notification tab always works (AUTH-NOTICE-05)."""
+    user.email_notifications = body.email_notifications
+    db.commit()
+    return user
 
 
 @router.post("/password", status_code=status.HTTP_204_NO_CONTENT)

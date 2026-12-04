@@ -93,6 +93,43 @@ class Counter(BaseModel):
     location_guidance: str  # 1-200
 
 
+# --- Closure days and visibility (S4: RES-POLICY-04, BR-RES-02, BR-ORG-01) ---------------------
+
+CLOSURE_DAYS_AHEAD = 365  # how far ahead a closure day can be set
+
+
+class ClosureDayIn(BaseModel):
+    day: date  # a KST date
+
+    @field_validator("day")
+    @classmethod
+    def _in_range(cls, day: date) -> date:
+        from app.core.time import to_kst, utcnow  # local: keeps this module free of app imports
+
+        today = to_kst(utcnow()).date()
+        if day < today:
+            raise PydanticCustomError("closure_day_past", "Pick today or a later day.")
+        if day > today + timedelta(days=CLOSURE_DAYS_AHEAD):
+            raise PydanticCustomError("closure_day_far", "Pick a day within the next year.")
+        return day
+
+
+class ClosureDayAdded(BaseModel):
+    day: date
+    # Reservations not yet picked up that start or end on this day. Their person in charge was
+    # notified; they need to cancel and apply again (BR-RES-02).
+    affected_reservations: list[str]
+
+
+class ProviderVisibility(BaseModel):
+    is_public: bool
+
+
+class ProviderVisibilityOut(ProviderVisibility):
+    # Why the provider can't be published right now; empty when it can (BR-ORG-01, BR-RES-02).
+    publish_blockers: list[str]
+
+
 class CounterUpdate(BaseModel):
     place_name: _trimmed_text(100)
     location_guidance: _trimmed_text(200)

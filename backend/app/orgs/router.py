@@ -1,17 +1,27 @@
 """Organization endpoints. Owner: Son. See docs/tasks/son.md."""
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
 from app.auth.deps import CurrentUser
 from app.core.db import DbSession
+from app.core.time import to_kst, utcnow
 from app.orgs.deps import require_platform_admin, require_provider_role
 from app.orgs.models import ApplicationStatus, OrgApplication, Role
+from app.orgs.provider_settings import (
+    add_closure_day,
+    provider_visibility,
+    remove_closure_day,
+    set_provider_visibility,
+)
 from app.orgs.schemas import (
     ApplicationForReviewOut,
     ApplicationIn,
     ApplicationOut,
+    ClosureDayAdded,
+    ClosureDayIn,
     Counter,
     CounterUpdate,
     LendingPolicyConflictResponse,
@@ -19,12 +29,15 @@ from app.orgs.schemas import (
     LendingPolicyVersionOut,
     MyOrgOut,
     OrgOut,
+    ProviderVisibility,
+    ProviderVisibilityOut,
     RejectApplicationIn,
 )
 from app.orgs.service import (
     approve_application,
     cancel_application,
     current_lending_policy,
+    get_closure_days,
     get_counter,
     lending_policy_history,
     list_applications_for_review,
@@ -147,5 +160,67 @@ def update_counter(
     provider_id: int, data: CounterUpdate, user: CurrentUser, db: DbSession
 ) -> Counter:
     saved = save_counter(db, provider_id, user, data)
+    db.commit()
+    return saved
+
+
+# Closure days and visibility (S4). Staff read them; only the Provider Admin changes them.
+@provider_router.get(
+    "/{provider_id}/closure-days",
+    response_model=list[date],
+    dependencies=[Depends(require_provider_role())],
+)
+def closure_days(provider_id: int, db: DbSession) -> list[date]:
+    """Today's and later closure days (KST), soonest first."""
+    return get_closure_days(db, provider_id, since=to_kst(utcnow()).date())
+
+
+@provider_router.post(
+    "/{provider_id}/closure-days",
+    response_model=ClosureDayAdded,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+)
+def create_closure_day(
+    provider_id: int, data: ClosureDayIn, user: CurrentUser, db: DbSession
+) -> ClosureDayAdded:
+    """409 if the day is already closed or items are due back that day (BR-RES-02).
+    Reservations not yet picked up that start or end that day are listed and their person in
+    charge is notified."""
+    added = add_closure_day(db, provider_id, user, data.day)
+    db.commit()
+    return added
+
+
+@provider_router.delete(
+    "/{provider_id}/closure-days/{day}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+)
+def delete_closure_day(provider_id: int, day: date, db: DbSession) -> None:
+    remove_closure_day(db, provider_id, day)
+    db.commit()
+
+
+@provider_router.get(
+    "/{provider_id}/visibility",
+    response_model=ProviderVisibilityOut,
+    dependencies=[Depends(require_provider_role())],
+)
+def visibility(provider_id: int, db: DbSession) -> ProviderVisibilityOut:
+    return provider_visibility(db, provider_id)
+
+
+@provider_router.put(
+    "/{provider_id}/visibility",
+    response_model=ProviderVisibilityOut,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+)
+def update_visibility(
+    provider_id: int, data: ProviderVisibility, db: DbSession
+) -> ProviderVisibilityOut:
+    """Publishing needs an active provider with a counter (409 otherwise). Unpublishing only
+    blocks new browsing and reservations (BR-ORG-01)."""
+    saved = set_provider_visibility(db, provider_id, data.is_public)
     db.commit()
     return saved

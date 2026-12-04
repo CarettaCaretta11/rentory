@@ -35,7 +35,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit Profile
+         * @description Change my name and/or student ID. The email is fixed (AUTH-USER-04/12).
+         */
+        patch: operations["edit_profile_api_v1_auth_me_patch"];
         trace?: never;
     };
     "/api/v1/auth/login": {
@@ -94,6 +98,69 @@ export interface paths {
          */
         post: operations["reauth_api_v1_auth_reauth_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Password Change
+         * @description Change my password. Needs re-auth first: action "auth.password.change", target = my
+         *     user id; without it the answer is 403 "reauth_required". Logs out every other session
+         *     and emails a notice (AUTH-USER-12, AUTH-NOTICE-03).
+         */
+        post: operations["password_change_api_v1_auth_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sessions
+         * @description My live sessions, most recently active first. No IPs or locations (AUTH-SESSION-06).
+         */
+        get: operations["sessions_api_v1_auth_sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Session Revoke
+         * @description Log out one of my sessions. Another session needs re-auth first: action
+         *     "auth.session.revoke", target = that session's id. My current one needs none.
+         */
+        delete: operations["session_revoke_api_v1_auth_sessions__session_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -316,6 +383,71 @@ export interface paths {
         get: operations["counter_api_v1_providers__provider_id__counter_get"];
         /** Update Counter */
         put: operations["update_counter_api_v1_providers__provider_id__counter_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/closure-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Closure Days
+         * @description Today's and later closure days (KST), soonest first.
+         */
+        get: operations["closure_days_api_v1_providers__provider_id__closure_days_get"];
+        put?: never;
+        /**
+         * Create Closure Day
+         * @description 409 if the day is already closed or items are due back that day (BR-RES-02).
+         *     Reservations not yet picked up that start or end that day are listed and their person in
+         *     charge is notified.
+         */
+        post: operations["create_closure_day_api_v1_providers__provider_id__closure_days_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/closure-days/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Closure Day */
+        delete: operations["delete_closure_day_api_v1_providers__provider_id__closure_days__day__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visibility */
+        get: operations["visibility_api_v1_providers__provider_id__visibility_get"];
+        /**
+         * Update Visibility
+         * @description Publishing needs an active provider with a counter (409 otherwise). Unpublishing only
+         *     blocks new browsing and reservations (BR-ORG-01).
+         */
+        put: operations["update_visibility_api_v1_providers__provider_id__visibility_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1653,6 +1785,24 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** ClosureDayAdded */
+        ClosureDayAdded: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Affected Reservations */
+            affected_reservations: string[];
+        };
+        /** ClosureDayIn */
+        ClosureDayIn: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
         /** CollectIn */
         CollectIn: {
             /** Asset Ids */
@@ -2060,6 +2210,11 @@ export interface components {
             name: string;
             kind: components["schemas"]["OrgKind"];
         };
+        /** PasswordChangeIn */
+        PasswordChangeIn: {
+            /** New Password */
+            new_password: string;
+        };
         /** PickupIn */
         PickupIn: {
             /** Recipient Id */
@@ -2086,6 +2241,28 @@ export interface components {
             swap_candidates: components["schemas"]["UnitOut"][];
             /** Recipients */
             recipients: components["schemas"]["RecipientOut"][];
+        };
+        /**
+         * ProfileIn
+         * @description Only these two fields can be edited (AUTH-USER-04): anything else sent is ignored.
+         */
+        ProfileIn: {
+            /** Name */
+            name?: string | null;
+            /** Student Id */
+            student_id?: string | null;
+        };
+        /** ProviderVisibility */
+        ProviderVisibility: {
+            /** Is Public */
+            is_public: boolean;
+        };
+        /** ProviderVisibilityOut */
+        ProviderVisibilityOut: {
+            /** Is Public */
+            is_public: boolean;
+            /** Publish Blockers */
+            publish_blockers: string[];
         };
         /** PublicationUpdate */
         PublicationUpdate: {
@@ -2372,6 +2549,31 @@ export interface components {
          * @enum {string}
          */
         Role: "owner" | "admin" | "editor" | "viewer" | "provider_admin" | "provider_operator";
+        /**
+         * SessionOut
+         * @description One of the user's own sessions. No IP address, location or token (AUTH-SESSION-06).
+         */
+        SessionOut: {
+            /** Id */
+            id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Last Active At
+             * Format: date-time
+             */
+            last_active_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Current */
+            current: boolean;
+        };
         /** SignupCodeIn */
         SignupCodeIn: {
             /** Email */
@@ -2575,6 +2777,39 @@ export interface operations {
             };
         };
     };
+    edit_profile_api_v1_auth_me_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
@@ -2638,6 +2873,86 @@ export interface operations {
                 "application/json": components["schemas"]["ReauthIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    password_change_api_v1_auth_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sessions_api_v1_auth_sessions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"][];
+                };
+            };
+        };
+    };
+    session_revoke_api_v1_auth_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {
@@ -3070,6 +3385,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Counter"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    closure_days_api_v1_providers__provider_id__closure_days_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_closure_day_api_v1_providers__provider_id__closure_days_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosureDayIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureDayAdded"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_closure_day_api_v1_providers__provider_id__closure_days__day__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visibility_api_v1_providers__provider_id__visibility_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderVisibilityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_visibility_api_v1_providers__provider_id__visibility_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderVisibility"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderVisibilityOut"];
                 };
             };
             /** @description Validation Error */

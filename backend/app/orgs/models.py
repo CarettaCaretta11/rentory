@@ -10,13 +10,14 @@ stay in this table, so foreign keys to a provider point at `organizations.id`.
   tables keyed by `organizations.id`, not in new nullable columns here.
 """
 
-from datetime import datetime, time
+from datetime import date, datetime, time
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     JSON,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     String,
@@ -186,3 +187,18 @@ class ProviderCounter(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class ProviderClosureDay(Base):
+    """A day the provider's counter is closed (BR-RES-02, RES-POLICY-04). Not versioned: like the
+    counter, current closure days apply to existing reservations too. `day` is a KST date.
+    """
+
+    __tablename__ = "provider_closure_days"
+
+    provider_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

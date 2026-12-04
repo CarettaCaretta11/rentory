@@ -1,0 +1,31 @@
+# Web server inside the Render container. Render sends traffic to $PORT and adds HTTPS itself.
+{
+	admin off
+	auto_https off
+}
+
+:{$PORT:10000} {
+	encode gzip
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# Demo email inbox (Mailpit asks for its own login, MP_UI_AUTH)
+	handle /mail* {
+		reverse_proxy 127.0.0.1:8025
+	}
+
+	# The React app: real files first, otherwise index.html so page links work after a refresh
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+}

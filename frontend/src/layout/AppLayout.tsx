@@ -9,6 +9,7 @@ import {
   useActiveOrg,
   useConfirmLeave,
 } from '../features/orgs'
+import UnreadBadge from '../features/notifications/UnreadBadge'
 
 /**
  * Shell for every logged-in page. Owner: Kamran. The two header selectors are Son's
@@ -53,7 +54,9 @@ function Shell({ me }: { me: Me }) {
           <NavLink to="/orgs">Organizations</NavLink>
           <NavLink to="/operator">Operator</NavLink>
           {me.is_platform_admin && <NavLink to="/admin">Platform admin</NavLink>}
-          <NavLink to="/notifications">Notifications</NavLink>
+          <NavLink to="/notifications">
+            Notifications <UnreadBadge />
+          </NavLink>
         </nav>
         <div className="context">
           <ProviderSelector />

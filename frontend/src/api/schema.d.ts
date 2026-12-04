@@ -1408,7 +1408,10 @@ export interface components {
         };
         /** Body_upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post */
         Body_upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** BorrowerReservationDetail */

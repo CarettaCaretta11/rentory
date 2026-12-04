@@ -1,5 +1,7 @@
 """Organization logic other areas may call. Owner: Son."""
 
+from datetime import date
+
 from fastapi import HTTPException, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
@@ -15,6 +17,7 @@ from app.orgs.models import (
     OrgApplication,
     OrgKind,
     OrgStatus,
+    ProviderClosureDay,
     ProviderCounter,
     Role,
 )
@@ -52,8 +55,8 @@ def get_lending_policy(db: Session, provider_id: int) -> LendingPolicy:
     final; Lull snapshots the result into each new reservation.
 
     Returns the latest saved version, or the BR-RES-08 defaults as version 0 if the Provider
-    Admin never saved one, plus the current counter (None until a Provider Admin sets one).
-    `closure_dates` is not stored yet and is always empty.
+    Admin never saved one, plus the current counter (None until a Provider Admin sets one) and
+    the current closure days (all stored ones, past included, sorted).
 
     Raises LookupError if `provider_id` is not a provider organization; callers map it to 404.
     Status (active/public) is NOT checked here: existing transactions of a non-public or
@@ -63,14 +66,23 @@ def get_lending_policy(db: Session, provider_id: int) -> LendingPolicy:
     if org is None or org.kind != OrgKind.PROVIDER:
         raise LookupError(f"No provider organization with id {provider_id}")
     row = _latest_policy_row(db, provider_id)
-    counter = get_counter(db, provider_id)
+    current = {
+        "counter": get_counter(db, provider_id),
+        "closure_dates": tuple(get_closure_days(db, provider_id)),
+    }
     if row is None:
-        return LendingPolicy(
-            provider_id=provider_id, version=DEFAULT_POLICY_VERSION, counter=counter
-        )
+        return LendingPolicy(provider_id=provider_id, version=DEFAULT_POLICY_VERSION, **current)
     return LendingPolicy(
-        provider_id=provider_id, version=row.version, counter=counter, **_policy_values(row)
+        provider_id=provider_id, version=row.version, **current, **_policy_values(row)
     )
+
+
+def get_closure_days(db: Session, provider_id: int, since: date | None = None) -> list[date]:
+    """The provider's closure days (KST dates), oldest first; from `since` on if given."""
+    q = select(ProviderClosureDay.day).where(ProviderClosureDay.provider_id == provider_id)
+    if since is not None:
+        q = q.where(ProviderClosureDay.day >= since)
+    return list(db.scalars(q.order_by(ProviderClosureDay.day)))
 
 
 def get_counter(db: Session, provider_id: int) -> Counter | None:

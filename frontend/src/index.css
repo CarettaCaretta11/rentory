@@ -1555,3 +1555,22 @@ button {
     overflow-y: auto;
   }
 }
+
+/* Closure days (S4): one row per day, the date and a small Remove button side by side */
+.closure-days {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: grid;
+  gap: 6px;
+}
+.closure-days li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 360px;
+  padding: 6px 10px;
+  border: 1px solid #e5e5ea;
+  border-radius: 6px;
+  background: #fff;
+}

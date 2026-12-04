@@ -103,6 +103,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/me/notification-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Notification Settings
+         * @description Turn emails for ordinary notifications on or off (MAIL-PREF-01). Security and sign-in
+         *     emails are always sent, and the notification tab always works (AUTH-NOTICE-05).
+         */
+        put: operations["notification_settings_api_v1_auth_me_notification_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password": {
         parameters: {
             query?: never;
@@ -2231,6 +2252,14 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * NotificationSettingsIn
+         * @description Per-account channel settings (MAIL-PREF-01). Web push is not offered (see docs/demo.md).
+         */
+        NotificationSettingsIn: {
+            /** Email Notifications */
+            email_notifications: boolean;
+        };
         /** OperatorTasks */
         OperatorTasks: {
             /** Reviews */
@@ -2756,6 +2785,8 @@ export interface components {
             student_id: string;
             /** Is Platform Admin */
             is_platform_admin: boolean;
+            /** Email Notifications */
+            email_notifications: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -2960,6 +2991,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    notification_settings_api_v1_auth_me_notification_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
             };
             /** @description Validation Error */
             422: {

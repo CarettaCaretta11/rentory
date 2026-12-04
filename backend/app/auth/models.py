@@ -7,7 +7,7 @@ Dat extends this (TOTP, recovery codes, email codes, trusted devices...). Keep `
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import DateTime, ForeignKey, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, str_enum
@@ -33,6 +33,9 @@ class User(Base):
         str_enum(AccountState), default=AccountState.ACTIVE
     )
     is_platform_admin: Mapped[bool] = mapped_column(default=False)
+    # Emails for ordinary notifications (MAIL-PREF-01, BR-MAIL-01: on by default). Security and
+    # authentication emails and the notification tab ignore it (AUTH-NOTICE-05).
+    email_notifications: Mapped[bool] = mapped_column(default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     terms_version: Mapped[str | None] = mapped_column(String(20))
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

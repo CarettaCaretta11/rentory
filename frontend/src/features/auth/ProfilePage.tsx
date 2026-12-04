@@ -43,6 +43,7 @@ export default function ProfilePage() {
     <div style={{ display: 'grid', gap: 16, maxWidth: 560 }}>
       <h1>Profile</h1>
       <ProfileForm key={me.data.id} me={me.data} />
+      <EmailSettings me={me.data} />
       <PasswordForm me={me.data} />
       <Sessions />
     </div>
@@ -107,6 +108,44 @@ function ProfileForm({ me }: { me: Me }) {
         Save
       </button>
     </form>
+  )
+}
+
+/** Emails for ordinary notifications on/off (D10: MAIL-PREF-01, BR-MAIL-01). Owner: Kamran. */
+function EmailSettings({ me }: { me: Me }) {
+  const qc = useQueryClient()
+  const save = useMutation({
+    mutationFn: (on: boolean) =>
+      api.put<Me>('/auth/me/notification-settings', { email_notifications: on }),
+    onSuccess: (updated) => qc.setQueryData(['me'], updated),
+  })
+  const on = save.isPending ? save.variables : me.email_notifications
+
+  return (
+    <section className="card">
+      <h2>Email notifications</h2>
+      <label>
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={save.isPending}
+          onChange={(e) => save.mutate(e.target.checked)}
+        />{' '}
+        Email me about my reservations and loans
+      </label>
+      <p className="muted">
+        {on
+          ? 'You get an email for each new notification, as well as the Notifications tab.'
+          : "You won't get emails for notifications; they still appear in the Notifications tab."}{' '}
+        Security emails (sign-in codes, password changes) are always sent.
+      </p>
+      {save.isError && (
+        <p className="error" role="alert">
+          Your setting wasn&apos;t saved. Please try again.
+        </p>
+      )}
+      {save.isSuccess && <p role="status">Saved.</p>}
+    </section>
   )
 }
 

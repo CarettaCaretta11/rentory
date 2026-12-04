@@ -88,7 +88,14 @@ def _log_out_everywhere(db: Session, user_id: int) -> None:
 
 
 def _tell(db: Session, user_id: int, org: Organization, title: str) -> None:
-    notify(db, user_id=user_id, event_type="provider.staff", title=f"{org.name}: {title}")
+    # Essential: a role change logs them out, so they hear about it even with emails off.
+    notify(
+        db,
+        user_id=user_id,
+        event_type="provider.staff",
+        title=f"{org.name}: {title}",
+        essential=True,
+    )
 
 
 def add_staff(

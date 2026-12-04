@@ -13,6 +13,7 @@ class UserOut(BaseModel):
     name: str
     student_id: str
     is_platform_admin: bool
+    email_notifications: bool
 
 
 class LoginIn(BaseModel):
@@ -73,3 +74,10 @@ class SessionOut(BaseModel):
     last_active_at: datetime
     expires_at: datetime  # whichever comes first: the idle timeout or the 12 h limit
     current: bool  # the session this request came from
+
+
+class NotificationSettingsIn(BaseModel):
+    """Per-account channel settings (MAIL-PREF-01). Only email: web push is not offered
+    (client QA #3: email is the channel we rely on)."""
+
+    email_notifications: bool

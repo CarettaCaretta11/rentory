@@ -1334,6 +1334,31 @@ button {
 .policy-applies {
   font-size: 0.875rem;
 }
+.counter-section > h2 {
+  margin: 0 0 12px;
+}
+.counter-form .policy-field input {
+  width: 100%;
+}
+.counter-section .policy-values dd {
+  overflow-wrap: anywhere;
+}
+.counter-section .policy-callout p {
+  margin: 0;
+}
+.counter-section .policy-callout .policy-button {
+  margin-top: 12px;
+}
+.counter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.counter-actions p {
+  margin: 0;
+}
 .policy-buttons {
   display: flex;
   flex-wrap: wrap;

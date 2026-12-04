@@ -15,10 +15,13 @@ from app.orgs.models import (
     OrgApplication,
     OrgKind,
     OrgStatus,
+    ProviderCounter,
     Role,
 )
 from app.orgs.schemas import (
     ApplicationIn,
+    Counter,
+    CounterUpdate,
     LendingPolicy,
     LendingPolicyConflictDetail,
     LendingPolicySettings,
@@ -49,7 +52,8 @@ def get_lending_policy(db: Session, provider_id: int) -> LendingPolicy:
     final; Lull snapshots the result into each new reservation.
 
     Returns the latest saved version, or the BR-RES-08 defaults as version 0 if the Provider
-    Admin never saved one. `closure_dates` and `counter` are not part of the saved policy yet.
+    Admin never saved one, plus the current counter (None until a Provider Admin sets one).
+    `closure_dates` is not stored yet and is always empty.
 
     Raises LookupError if `provider_id` is not a provider organization; callers map it to 404.
     Status (active/public) is NOT checked here: existing transactions of a non-public or
@@ -59,9 +63,39 @@ def get_lending_policy(db: Session, provider_id: int) -> LendingPolicy:
     if org is None or org.kind != OrgKind.PROVIDER:
         raise LookupError(f"No provider organization with id {provider_id}")
     row = _latest_policy_row(db, provider_id)
+    counter = get_counter(db, provider_id)
     if row is None:
-        return LendingPolicy(provider_id=provider_id, version=DEFAULT_POLICY_VERSION)
-    return LendingPolicy(provider_id=provider_id, version=row.version, **_policy_values(row))
+        return LendingPolicy(
+            provider_id=provider_id, version=DEFAULT_POLICY_VERSION, counter=counter
+        )
+    return LendingPolicy(
+        provider_id=provider_id, version=row.version, counter=counter, **_policy_values(row)
+    )
+
+
+def get_counter(db: Session, provider_id: int) -> Counter | None:
+    row = db.scalar(
+        select(ProviderCounter)
+        .where(ProviderCounter.provider_id == provider_id)
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        return None
+    return Counter(place_name=row.place_name, location_guidance=row.location_guidance)
+
+
+def save_counter(db: Session, provider_id: int, admin: User, data: CounterUpdate) -> Counter:
+    """Set the provider's counter. Does not commit. Locks the provider row first, as reservation
+    intake expects of policy writers.
+    """
+    db.execute(select(Organization.id).where(Organization.id == provider_id).with_for_update())
+    row = db.get(ProviderCounter, provider_id) or ProviderCounter(provider_id=provider_id)
+    row.place_name = data.place_name
+    row.location_guidance = data.location_guidance
+    row.updated_by_id = admin.id
+    db.add(row)
+    db.flush()
+    return Counter(place_name=row.place_name, location_guidance=row.location_guidance)
 
 
 def _default_version_out() -> LendingPolicyVersionOut:

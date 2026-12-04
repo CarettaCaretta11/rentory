@@ -6,12 +6,17 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.auth.deps import CurrentUser
 from app.core.db import DbSession
-from app.orgs.deps import require_platform_admin
-from app.orgs.models import ApplicationStatus, OrgApplication
+from app.orgs.deps import require_platform_admin, require_provider_role
+from app.orgs.models import ApplicationStatus, OrgApplication, Role
 from app.orgs.schemas import (
     ApplicationForReviewOut,
     ApplicationIn,
     ApplicationOut,
+    Counter,
+    CounterUpdate,
+    LendingPolicyConflictResponse,
+    LendingPolicyUpdate,
+    LendingPolicyVersionOut,
     MyOrgOut,
     OrgOut,
     RejectApplicationIn,
@@ -19,10 +24,15 @@ from app.orgs.schemas import (
 from app.orgs.service import (
     approve_application,
     cancel_application,
+    current_lending_policy,
+    get_counter,
+    lending_policy_history,
     list_applications_for_review,
     list_my_applications,
     list_my_memberships,
     reject_application,
+    save_counter,
+    save_lending_policy,
     submit_application,
 )
 
@@ -83,3 +93,59 @@ def reject(
     application = reject_application(db, user, application_id, data.reason)
     db.commit()
     return application
+
+
+# Operators read the policy they enforce; only the Provider Admin changes it (BR-ACCESS-02).
+@provider_router.get(
+    "/{provider_id}/lending-policy",
+    response_model=LendingPolicyVersionOut,
+    dependencies=[Depends(require_provider_role())],
+)
+def lending_policy(provider_id: int, db: DbSession) -> LendingPolicyVersionOut:
+    return current_lending_policy(db, provider_id)
+
+
+@provider_router.get(
+    "/{provider_id}/lending-policy/history",
+    response_model=list[LendingPolicyVersionOut],
+    dependencies=[Depends(require_provider_role())],
+)
+def lending_policy_versions(provider_id: int, db: DbSession) -> list[LendingPolicyVersionOut]:
+    return lending_policy_history(db, provider_id)
+
+
+@provider_router.put(
+    "/{provider_id}/lending-policy",
+    response_model=LendingPolicyVersionOut,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+    responses={409: {"model": LendingPolicyConflictResponse, "description": "Stale version"}},
+)
+def update_lending_policy(
+    provider_id: int, data: LendingPolicyUpdate, user: CurrentUser, db: DbSession
+) -> LendingPolicyVersionOut:
+    saved = save_lending_policy(db, provider_id, user, data)
+    db.commit()
+    return saved
+
+
+@provider_router.get(
+    "/{provider_id}/counter",
+    response_model=Counter | None,
+    dependencies=[Depends(require_provider_role())],
+)
+def counter(provider_id: int, db: DbSession) -> Counter | None:
+    """None until a Provider Admin sets one; until then the provider can't take reservations."""
+    return get_counter(db, provider_id)
+
+
+@provider_router.put(
+    "/{provider_id}/counter",
+    response_model=Counter,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+)
+def update_counter(
+    provider_id: int, data: CounterUpdate, user: CurrentUser, db: DbSession
+) -> Counter:
+    saved = save_counter(db, provider_id, user, data)
+    db.commit()
+    return saved

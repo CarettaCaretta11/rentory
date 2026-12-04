@@ -1,6 +1,6 @@
 """Request/response shapes for loan endpoints. Owner: Minh."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -145,3 +145,43 @@ class OperatorTasks(BaseModel):
     online_returns: list[TaskOut]  # online return requests waiting for collection
     inspections: list[TaskOut]  # collected, waiting for inspection
     overdue: list[TaskOut]  # past the return deadline with units still out
+
+
+# --- M8: history ---------------------------------------------------------------------------
+
+
+class HistoryFilter(BaseModel):
+    """Query filters (LOAN-HISTORY-02). `start`..`end` are KST days, both inclusive: a
+    reservation matches when its period overlaps them."""
+
+    status: TransactionStatus | None = None
+    start: date | None = None
+    end: date | None = None
+    item: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""
+    page: Annotated[int, Field(ge=1)] = 1
+
+
+class HistoryRow(BaseModel):
+    id: int
+    number: str
+    org: str  # the provider (borrower side) or the borrower organization (operator side)
+    item_name: str
+    quantity: int
+    start_at: datetime
+    end_at: datetime
+    status: TransactionStatus
+    # a unit was collected after end_at, or is still out past it. Awaiting inspection after an
+    # on-time collection is not overdue.
+    overdue: bool
+
+
+class HistoryEvent(BaseModel):
+    kind: str  # "requested" or a LoanEventKind
+    at: datetime
+    actor: str | None = None  # None for system actions (expiry) or deleted users
+    comment: str | None = None  # reason, operator comment or the borrower's return note
+
+
+class HistoryDetail(BaseModel):
+    events: list[HistoryEvent]  # oldest first
+    units: list[ReturnUnitOut]  # handed-over units with their collection and inspection

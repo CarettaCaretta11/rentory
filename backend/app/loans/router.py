@@ -14,16 +14,18 @@ from fastapi import (
     status,
 )
 from pydantic import AwareDatetime, TypeAdapter, ValidationError
-from sqlalchemy import select
 
 from app.core import storage
 from app.core.db import DbSession
 from app.core.time import utcnow
-from app.loans import returns, service, tasks
+from app.loans import history, returns, service, tasks
 from app.loans.models import InspectionPhoto, ReturnPhoto
 from app.loans.schemas import (
     CancelReturnIn,
     CollectIn,
+    HistoryDetail,
+    HistoryFilter,
+    HistoryRow,
     OperatorTasks,
     PickupIn,
     PickupView,
@@ -32,7 +34,6 @@ from app.loans.schemas import (
     ReservationForOperator,
     ReturnView,
 )
-from app.loans.state import TransactionStatus
 from app.orgs.deps import require_org_role, require_provider_role
 from app.orgs.models import CAN_BORROW, Membership
 from app.reservations.models import InspectionResult, Reservation
@@ -41,7 +42,6 @@ router = APIRouter(tags=["loans"])
 
 Operator = Annotated[Membership, Depends(require_provider_role())]
 Borrower = Annotated[Membership, Depends(require_org_role(*CAN_BORROW))]  # BR-RETURN-02
-PAGE_SIZE = 20  # BR-LIST-01
 _PHOTO_LINKS = TypeAdapter(list[set[int]])
 
 
@@ -51,21 +51,38 @@ def operator_tasks(provider_id: int, op: Operator, db: DbSession) -> OperatorTas
     return tasks.operator_tasks(db, provider_id, utcnow())
 
 
-@router.get("/providers/{provider_id}/reservations", response_model=list[ReservationForOperator])
-def list_reservations(
-    provider_id: int,
-    op: Operator,
-    db: DbSession,
-    status: TransactionStatus | None = None,
-    page: Annotated[int, Query(ge=1)] = 1,
-) -> list[Reservation]:
-    """The provider's reservations, newest application first (BR-LIST-01).
-    `?status=pending_approval` is the review queue."""
-    q = select(Reservation).where(Reservation.provider_id == provider_id)
-    if status is not None:
-        q = q.where(Reservation.status == status)
-    q = q.order_by(Reservation.created_at.desc(), Reservation.number.desc())
-    return list(db.scalars(q.limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)))
+@router.get("/providers/{provider_id}/reservations")
+def operator_history(
+    provider_id: int, op: Operator, db: DbSession, f: Annotated[HistoryFilter, Query()]
+) -> list[HistoryRow]:
+    """The provider's history (M8), newest application first, 20 per page (BR-LIST-01).
+    The task list (M6) covers what needs doing now."""
+    return history.search(db, f, utcnow(), provider_id=provider_id)
+
+
+@router.get("/providers/{provider_id}/reservations/{reservation_id}/history")
+def operator_history_detail(
+    provider_id: int, reservation_id: int, op: Operator, db: DbSession
+) -> HistoryDetail:
+    r = service.get_for_provider(db, provider_id, reservation_id)
+    return history.detail(db, r, _operator_url(provider_id, reservation_id))
+
+
+@router.get("/orgs/{org_id}/history")
+def borrower_history(
+    org_id: int, m: Borrower, db: DbSession, f: Annotated[HistoryFilter, Query()]
+) -> list[HistoryRow]:
+    """The active org's history (M8, client QA #6). Viewers keep Lull's basic list instead,
+    since this shows who did what (BR-ACCESS-01)."""
+    return history.search(db, f, utcnow(), borrower_org_id=org_id)
+
+
+@router.get("/orgs/{org_id}/reservations/{reservation_id}/history")
+def borrower_history_detail(
+    org_id: int, reservation_id: int, m: Borrower, db: DbSession
+) -> HistoryDetail:
+    r = returns.get_for_borrower(db, org_id, reservation_id)
+    return history.detail(db, r, _borrower_url(org_id, reservation_id))
 
 
 @router.post(

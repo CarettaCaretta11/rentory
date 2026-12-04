@@ -95,6 +95,9 @@ export default function OperatorPage() {
           </select>
         </label>
       )}
+      <p>
+        <Link to={`/operator/${providerId}/history`}>History</Link>
+      </p>
       <TaskList key={providerId} providerId={providerId} />
     </div>
   )

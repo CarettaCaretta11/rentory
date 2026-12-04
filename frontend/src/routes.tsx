@@ -13,6 +13,7 @@ import OrgsPage from './features/orgs/OrgsPage'
 import AdminPage from './features/orgs/AdminPage'
 import LendingPolicyPage from './features/orgs/LendingPolicyPage'
 import OperatorPage from './features/loans/OperatorPage'
+import HistoryPage from './features/loans/HistoryPage'
 import OperatorReservationPage from './features/loans/OperatorReservationPage'
 import ReturnRequestPage from './features/loans/ReturnRequestPage'
 import NotificationsPage from './features/notifications/NotificationsPage'
@@ -37,10 +38,12 @@ export const router = createBrowserRouter([
       { path: 'provider/policy', element: <LendingPolicyPage /> },
       { path: 'reservations', element: <MyReservationsPage /> },
       { path: 'reservations/:reservationId/return', element: <ReturnRequestPage /> },
+      { path: 'history', element: <HistoryPage /> },
       { path: 'reservations/:reservationRef', element: <BorrowerReservationDetailPage /> },
       { path: 'orgs', element: <OrgsPage /> },
       { path: 'admin', element: <AdminPage /> },
       { path: 'operator', element: <OperatorPage /> },
+      { path: 'operator/:providerId/history', element: <HistoryPage /> },
       {
         path: 'operator/:providerId/reservations/:reservationId',
         element: <OperatorReservationPage />,

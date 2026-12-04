@@ -10,11 +10,20 @@ stay in this table, so foreign keys to a provider point at `organizations.id`.
   tables keyed by `organizations.id`, not in new nullable columns here.
 """
 
-from datetime import datetime
+from datetime import datetime, time
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Time,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, str_enum
@@ -113,3 +122,67 @@ class OrgApplication(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     applicant: Mapped["User"] = relationship(foreign_keys=[applicant_id], lazy="raise")
+
+
+class LendingPolicyVersion(Base):
+    """One saved version of a provider's lending policy (BR-RES-08). Append-only: a change is a
+    new row, so reservations that stored an older version number can still be traced to it.
+    Version 0 is the built-in defaults and is never stored.
+    """
+
+    __tablename__ = "lending_policy_versions"
+    __table_args__ = (
+        UniqueConstraint("provider_id", "version"),
+        CheckConstraint("version > 0", name="saved_version"),
+        CheckConstraint("max_period_minutes > 0", name="positive_max_period"),
+        CheckConstraint("min_lead_minutes >= 60", name="min_lead_at_least_1h"),
+        CheckConstraint("advance_limit_minutes >= min_lead_minutes", name="advance_after_lead"),
+        CheckConstraint("max_quantity_per_reservation > 0", name="positive_quantity"),
+        CheckConstraint("max_active_reservations_per_org > 0", name="positive_count"),
+        CheckConstraint("extension_minutes > 0", name="positive_extension"),
+        CheckConstraint(
+            "extension_total_minutes > max_period_minutes", name="extension_total_after_period"
+        ),
+        CheckConstraint("opening_time < closing_time", name="opens_before_closing"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    max_period_minutes: Mapped[int]
+    min_lead_minutes: Mapped[int]
+    advance_limit_minutes: Mapped[int]
+    max_quantity_per_reservation: Mapped[int]
+    max_active_reservations_per_org: Mapped[int]
+    extension_minutes: Mapped[int]
+    extension_total_minutes: Mapped[int]
+    operating_weekdays: Mapped[list[int]] = mapped_column(JSON)  # sorted, 0 = Monday
+    opening_time: Mapped[time] = mapped_column(Time)  # KST
+    closing_time: Mapped[time] = mapped_column(Time)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    created_by: Mapped["User | None"] = relationship(lazy="raise")
+
+
+class ProviderCounter(Base):
+    """The provider's single handover/collection place (BR-RES-02). Not versioned: BR-RES-08
+    applies the current counter to existing reservations too; a reservation's
+    `counter_snapshot` only records the counter at submission.
+    """
+
+    __tablename__ = "provider_counters"
+    __table_args__ = (
+        CheckConstraint("length(trim(place_name)) > 0", name="place_name_not_blank"),
+        CheckConstraint("length(trim(location_guidance)) > 0", name="guidance_not_blank"),
+    )
+
+    provider_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True
+    )
+    place_name: Mapped[str] = mapped_column(String(100))
+    location_guidance: Mapped[str] = mapped_column(String(200))
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

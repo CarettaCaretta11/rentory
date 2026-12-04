@@ -3,8 +3,11 @@
 Everyone: add your own demo rows (items, reservations...) in a function below and call it
 from main(), so the whole team and the Dec 7 demo share one realistic dataset.
 
-All seeded accounts use the password  rentory-dev-pass  (once Dat's login exists).
+All seeded accounts use the password  rentory-dev-pass, or $SEED_PASSWORD if it is set
+(the demo stack sets it, see docs/demo.md).
 """
+
+import os
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,10 +16,17 @@ from app.auth.models import User
 from app.auth.service import hash_password
 from app.catalog.models import Asset, Category, ItemType, LendingTarget
 from app.core.db import SessionLocal
-from app.orgs.models import Membership, Organization, OrgKind, OrgStatus, Role
+from app.orgs.models import (
+    Membership,
+    Organization,
+    OrgKind,
+    OrgStatus,
+    ProviderCounter,
+    Role,
+)
 from app.orgs.service import create_personal_org
 
-DEV_PASSWORD = "rentory-dev-pass"
+DEV_PASSWORD = os.environ.get("SEED_PASSWORD") or "rentory-dev-pass"
 
 
 def _user(db: Session, email: str, name: str, student_id: str, *, admin: bool = False) -> User:
@@ -97,11 +107,7 @@ DEMO_CATALOG = [
 
 
 def seed_catalog(db: Session) -> None:
-    """Public item types with Normal assets so reservations can be tried right away.
-
-    TODO(Son, S4): once the counter is a saved setting, give the Clubs Union a counter here
-    (e.g. "Student Union Building, Room 101"); without one it can't take reservations (BR-RES-02).
-    """
+    """Public item types with Normal assets so reservations can be tried right away."""
     clubs = db.scalar(select(Organization).where(Organization.name == "KAIST Clubs Union"))
     if clubs is None:
         return
@@ -128,12 +134,29 @@ def seed_catalog(db: Session) -> None:
         )
 
 
+def seed_counter(db: Session) -> str:
+    """Without a counter the Clubs Union can't take reservations (BR-RES-02)."""
+    clubs = db.scalar(select(Organization).where(Organization.name == "KAIST Clubs Union"))
+    if clubs is None:
+        return "No Clubs Union: counter skipped."
+    if db.get(ProviderCounter, clubs.id) is not None:
+        return "Counter already set: skipped."
+    db.add(
+        ProviderCounter(
+            provider_id=clubs.id,
+            place_name="Clubs Union office",
+            location_guidance="Student Center 2F",
+        )
+    )
+    return "Seeded the Clubs Union counter."
+
+
 def main() -> None:
     with SessionLocal() as db:
         if db.scalar(select(User.id).limit(1)) is None:
             seed_core(db)
             db.flush()
-            print("Seeded users and organizations. Password for every account:", DEV_PASSWORD)
+            print("Seeded users and organizations.")
         else:
             print("Users already exist: skipped.")
 
@@ -142,6 +165,8 @@ def main() -> None:
             print("Seeded the Clubs Union catalog (4 item types, 17 units).")
         else:
             print("Catalog already exists: skipped.")
+
+        print(seed_counter(db))
 
         # seed_reservations(db)  # Lull / Minh
         db.commit()

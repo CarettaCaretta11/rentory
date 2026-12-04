@@ -1,7 +1,7 @@
 """add return requests
 
 Revision ID: 8e8d35bdc82a
-Revises: 9d70ec48ecf3
+Revises: f6f2ce87d1dd
 Create Date: 2026-11-30 16:18:13.966860
 """
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "8e8d35bdc82a"
-down_revision: str | None = "9d70ec48ecf3"
+down_revision: str | None = "f6f2ce87d1dd"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

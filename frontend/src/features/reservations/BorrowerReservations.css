@@ -1,0 +1,304 @@
+.borrower-reservations {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.borrower-reservations > a {
+  justify-self: start;
+}
+
+.borrower-reservations h1,
+.borrower-reservations h2 {
+  margin: 0 0 0.5rem;
+}
+
+.borrower-reservation-table {
+  min-width: 0;
+  padding: 0;
+}
+
+.borrower-reservation-table table {
+  min-width: 42rem;
+}
+
+.borrower-reservation-table .catalog-table :is(th, td) {
+  padding: 0.875rem 1rem;
+}
+
+.borrower-reservation-table .catalog-table thead th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.borrower-reservation-table tbody tr:is(:hover, :focus-within) {
+  background: #f8fbff;
+}
+
+.borrower-reservation-table .catalog-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.borrower-reservation-link {
+  color: #0b57d0;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.borrower-reservation-link:hover {
+  color: #174ea6;
+}
+
+.borrower-reservation-link:focus-visible {
+  outline: 2px solid #0b57d0;
+  outline-offset: 3px;
+}
+
+.borrower-reservation-period {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.borrower-reservation-period span {
+  color: #475569;
+}
+
+.borrower-reservation-period time {
+  font-variant-numeric: tabular-nums;
+}
+
+.borrower-reservation-heading,
+.borrower-reservation-back,
+.borrower-reservation-provider {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.borrower-reservation-heading {
+  flex-wrap: wrap;
+  column-gap: 0.875rem;
+}
+
+.borrower-reservations .borrower-reservation-heading h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.borrower-reservation-back svg,
+.borrower-reservation-provider svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.borrower-reservation-provider svg {
+  color: #64748b;
+}
+
+.borrower-reservation-details {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border-color: #e2e8f0;
+}
+
+.borrower-reservations .borrower-reservation-details h2 {
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #eef2f6;
+  font-size: 1.125rem;
+}
+
+.borrower-reservation-details dl {
+  row-gap: 0.875rem;
+}
+
+.borrower-reservation-details dt {
+  color: #475569;
+  font-size: 0.875rem;
+}
+
+.borrower-reservation-details dd {
+  color: #0f172a;
+  font-weight: 500;
+}
+
+.borrower-reservation-item,
+.borrower-reservation-details dd.borrower-reservation-item {
+  font-weight: 600;
+}
+
+.borrower-reservation-status {
+  display: inline-block;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.borrower-reservation-status[data-status='pending_approval'] {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.borrower-reservation-status[data-status='confirmed'] {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.borrower-reservation-status:is([data-status='on_loan'], [data-status='returned']) {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.borrower-reservation-status[data-status='partially_returned'] {
+  background: #ccfbf1;
+  color: #115e59;
+}
+
+.borrower-reservation-status[data-status='awaiting_inspection'] {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+.borrower-reservation-status[data-status='closed_including_loss'] {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.borrower-reservation-status[data-status='rejected'] {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.borrower-reservation-details dl,
+.borrower-cancel-dialog dl {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr);
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+
+.borrower-reservation-details dt,
+.borrower-cancel-dialog dt {
+  font-weight: 600;
+}
+
+.borrower-reservation-details dd,
+.borrower-cancel-dialog dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.borrower-cancel-dialog {
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.5rem;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+}
+
+.borrower-cancel-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.borrower-cancel-dialog h2 {
+  margin-top: 0;
+}
+
+.borrower-action-button {
+  appearance: none;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.borrower-action-button:focus-visible {
+  outline: 2px solid #0b57d0;
+  outline-offset: 2px;
+}
+
+.borrower-reservation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.borrower-reservation-actions .borrower-action-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.borrower-return-action {
+  border-color: #174b91;
+  background: #174b91;
+  color: #fff;
+  text-decoration: none;
+}
+
+.borrower-return-action:hover {
+  background: #103d79;
+}
+
+.borrower-cancel-trigger {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
+}
+
+.borrower-cancel-trigger:hover {
+  background: #991b1b;
+}
+
+.borrower-cancel-keep {
+  border-color: #d0d0d5;
+  background: #f8fafc;
+  color: #334155;
+}
+
+.borrower-cancel-keep:hover:enabled {
+  background: #e2e8f0;
+}
+
+.borrower-cancel-dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.borrower-cancel-submit {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: white;
+}
+
+.borrower-cancel-submit:hover:enabled {
+  background: #b91c1c;
+}
+
+.borrower-action-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}

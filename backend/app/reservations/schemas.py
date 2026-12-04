@@ -1,4 +1,4 @@
-"""L6 request, advisory policy, and error shapes."""
+"""Borrower reservation request, response, and error shapes."""
 
 import re
 from datetime import date, time
@@ -6,6 +6,8 @@ from typing import Annotated
 
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, StrictInt
 
+from app.catalog.schemas import CatalogPage
+from app.loans.state import TransactionStatus
 from app.orgs.schemas import Counter
 
 _RFC3339 = re.compile(
@@ -80,6 +82,41 @@ class ReservationOptions(BaseModel):
     earliest_start_at: AwareDatetime
     latest_start_at: AwareDatetime
     permissible_end_times: list[AwareDatetime]
+
+
+class ViewerReservation(BaseModel):
+    """BR-ACCESS-01 allowlist. The public number also serves as a detail reference."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    number: str
+    provider_name: str
+    item_name: str
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+    quantity: int
+    status: TransactionStatus
+
+
+class BorrowerReservationSummary(ViewerReservation):
+    id: int
+    can_cancel: bool
+
+
+class BorrowerReservationDetail(BorrowerReservationSummary):
+    purpose: str
+    person_in_charge_name: str | None
+    approval_deadline: AwareDatetime
+    pickup_deadline: AwareDatetime
+    counter_at_booking: Counter | None
+
+
+class ViewerReservationPage(CatalogPage[ViewerReservation]):
+    pass
+
+
+class BorrowerReservationPage(CatalogPage[BorrowerReservationSummary]):
+    pass
 
 
 class ReservationErrorDetail(BaseModel):

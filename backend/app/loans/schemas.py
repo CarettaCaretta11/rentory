@@ -1,11 +1,16 @@
 """Request/response shapes for loan endpoints. Owner: Minh."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.loans.state import TransactionStatus
+from app.loans.models import ReturnOutcome
+from app.loans.state import AssetProgress, TransactionStatus
+from app.reservations.models import InspectionResult
+
+Comment = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
 class ReservationForOperator(BaseModel):
@@ -58,4 +63,125 @@ class PickupView(BaseModel):
 class PickupIn(BaseModel):
     recipient_id: int
     asset_ids: Annotated[set[int], Field(min_length=1)]  # the units actually handed over
-    comment: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] = ""
+    comment: Comment = ""
+
+
+class ReturnPhotoOut(BaseModel):
+    id: int
+    asset_ids: list[int]  # the assets this photo shows
+    url: str
+
+
+class ReturnUnitOut(BaseModel):
+    asset_id: int
+    asset_number: str
+    state: AssetProgress
+    collected_at: datetime | None = None
+    inspected_at: datetime | None = None
+    inspection_result: InspectionResult | None = None
+    inspection_reason: str | None = None  # why it was judged damaged
+    inspection_photos: list[ReturnPhotoOut] = []
+
+
+class ReturnRequestAssetOut(BaseModel):
+    asset_id: int
+    outcome: ReturnOutcome | None  # None = still open
+
+
+class ReturnRequestOut(BaseModel):
+    id: int
+    requester_id: int | None
+    description: str | None
+    rejection_reason: str | None
+    created_at: datetime
+    assets: list[ReturnRequestAssetOut]
+    photos: list[ReturnPhotoOut]
+
+
+class ReturnView(BaseModel):
+    """The return screen (M4 borrower, M5 operator): handed-over units and every return request
+    so far."""
+
+    reservation_id: int
+    number: str
+    status: TransactionStatus
+    item_name: str
+    return_by: datetime
+    units: list[ReturnUnitOut]
+    requests: list[ReturnRequestOut]  # newest first
+    returners: list[RecipientOut] = []  # operator view only: who may hand items back
+
+
+class CancelReturnIn(BaseModel):
+    asset_ids: Annotated[set[int], Field(min_length=1)]
+
+
+class CollectIn(BaseModel):
+    asset_ids: Annotated[set[int], Field(min_length=1)]
+    collected_at: datetime | None = None  # when it actually came back; default now
+    returned_by_id: int | None = None  # who brought it, if known
+    comment: Comment = ""
+
+
+class RejectReturnIn(BaseModel):
+    reason: Reason
+
+
+class TaskOut(BaseModel):
+    """One row of the operator task list; links to the reservation's operator page."""
+
+    reservation_id: int
+    number: str
+    borrower: str  # borrower organization name
+    item_name: str
+    units: int  # reserved quantity, or the units at this stage
+    at: datetime  # approval deadline, start, oldest request/collection, or return deadline
+    late: bool  # waiting more than 24 h (BR-MAIL-01), or overdue
+
+
+class OperatorTasks(BaseModel):
+    reviews: list[TaskOut]  # pending approval, earliest deadline first
+    pickups: list[TaskOut]  # confirmed, starting today (KST), window still open
+    online_returns: list[TaskOut]  # online return requests waiting for collection
+    inspections: list[TaskOut]  # collected, waiting for inspection
+    overdue: list[TaskOut]  # past the return deadline with units still out
+
+
+# --- M8: history ---------------------------------------------------------------------------
+
+
+class HistoryFilter(BaseModel):
+    """Query filters (LOAN-HISTORY-02). `start`..`end` are KST days, both inclusive: a
+    reservation matches when its period overlaps them."""
+
+    status: TransactionStatus | None = None
+    start: date | None = None
+    end: date | None = None
+    item: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""
+    page: Annotated[int, Field(ge=1)] = 1
+
+
+class HistoryRow(BaseModel):
+    id: int
+    number: str
+    org: str  # the provider (borrower side) or the borrower organization (operator side)
+    item_name: str
+    quantity: int
+    start_at: datetime
+    end_at: datetime
+    status: TransactionStatus
+    # a unit was collected after end_at, or is still out past it. Awaiting inspection after an
+    # on-time collection is not overdue.
+    overdue: bool
+
+
+class HistoryEvent(BaseModel):
+    kind: str  # "requested" or a LoanEventKind
+    at: datetime
+    actor: str | None = None  # None for system actions (expiry) or deleted users
+    comment: str | None = None  # reason, operator comment or the borrower's return note
+
+
+class HistoryDetail(BaseModel):
+    events: list[HistoryEvent]  # oldest first
+    units: list[ReturnUnitOut]  # handed-over units with their collection and inspection

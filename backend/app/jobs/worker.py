@@ -9,6 +9,8 @@ import logging
 from apscheduler.schedulers.blocking import BlockingScheduler
 
 from app.core.db import SessionLocal
+from app.core.time import utcnow
+from app.loans import jobs
 from app.notifications.service import send_due_emails
 
 log = logging.getLogger("rentory.worker")
@@ -21,15 +23,24 @@ def email_job() -> None:
             log.info("sent %d email(s)", n)
 
 
-# TODO(Minh): expire_reservations (BR-RES-05), return reminders 24 h / 1 h before + overdue
-# every 24 h (BR-MAIL-01). Remember: decisions must use the current time at the moment of the
-# action too (RES-STATE-04), so a late job never makes an expired reservation usable.
+def loan_job() -> None:
+    """M7: expiry and return reminders. Approval and pickup judge deadlines themselves too
+    (RES-STATE-04), so a late run never makes an expired reservation usable."""
+    with SessionLocal() as db:
+        expired = jobs.expire_reservations(db, utcnow())
+        db.commit()
+        reminded = jobs.send_return_reminders(db, utcnow())
+        db.commit()
+        if expired or reminded:
+            log.info("expired %d reservation(s), sent %d reminder(s)", expired, reminded)
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     scheduler = BlockingScheduler(timezone="UTC")
     scheduler.add_job(email_job, "interval", seconds=10, id="emails", max_instances=1)
+    # within 60 s of each reminder's time (MAIL-EVENT-06)
+    scheduler.add_job(loan_job, "interval", seconds=30, id="loans", max_instances=1)
     log.info("worker started")
     scheduler.start()
 

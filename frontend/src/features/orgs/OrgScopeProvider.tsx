@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
+import { LeaveGuardContext, useLeaveGuardRegistry } from './leaveGuard'
 import { OrgScopeContext, orgKey, type OrgScope, type SelectedProvider } from './orgScope'
 import { CAN_BORROW, useMyOrgs } from './useMyOrgs'
 
@@ -34,6 +35,7 @@ export function OrgScopeProvider({ userId, children }: { userId: number; childre
   const qc = useQueryClient()
   const navigate = useNavigate()
   const myOrgs = useMyOrgs()
+  const leaveGuard = useLeaveGuardRegistry()
 
   // Read once per tab; other tabs keep their own active org until reload (no silent switching
   // under a form the user is filling in).
@@ -56,15 +58,17 @@ export function OrgScopeProvider({ userId, children }: { userId: number; childre
   const activeOrgId = activeOrg?.org.id
 
   const switchOrg = useCallback(
-    (orgId: number) => {
+    async (orgId: number) => {
       if (orgId === activeOrgId) return
       if (!borrowerOrgs.some((m) => m.org.id === orgId)) return
+      // Switching remounts every page, so a page with unsaved edits gets to ask first.
+      if (!(await leaveGuard.confirmLeave())) return
       if (activeOrgId !== undefined) qc.removeQueries({ queryKey: orgKey(activeOrgId) })
       setStoredOrgId(orgId)
       save(orgStorageKey(userId), orgId)
       navigate(ORG_HOME)
     },
-    [activeOrgId, borrowerOrgs, qc, navigate, userId],
+    [activeOrgId, borrowerOrgs, qc, navigate, userId, leaveGuard],
   )
 
   const selectProvider = useCallback(
@@ -97,5 +101,9 @@ export function OrgScopeProvider({ userId, children }: { userId: number; childre
     ],
   )
 
-  return <OrgScopeContext.Provider value={value}>{children}</OrgScopeContext.Provider>
+  return (
+    <LeaveGuardContext.Provider value={leaveGuard}>
+      <OrgScopeContext.Provider value={value}>{children}</OrgScopeContext.Provider>
+    </LeaveGuardContext.Provider>
+  )
 }

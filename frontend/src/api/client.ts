@@ -25,7 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { background?: boolean; signal?: AbortSignal }
+type Options = { background?: boolean; signal?: AbortSignal; idempotencyKey?: string }
 
 const BASE = '/api/v1'
 
@@ -33,6 +33,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts: Op
   const headers: Record<string, string> = {}
   if (method !== 'GET') headers['X-Rentory-CSRF'] = '1'
   if (opts.background) headers['X-Rentory-Background'] = '1'
+  if (opts.idempotencyKey !== undefined) headers['Idempotency-Key'] = opts.idempotencyKey
 
   let payload: BodyInit | undefined
   if (body instanceof FormData) {

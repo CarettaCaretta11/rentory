@@ -3,7 +3,8 @@
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationInfo, field_validator
+from pydantic_core import PydanticCustomError
 
 from app.orgs.models import ApplicationStatus, OrgKind, Role
 
@@ -92,6 +93,11 @@ class Counter(BaseModel):
     location_guidance: str  # 1-200
 
 
+class CounterUpdate(BaseModel):
+    place_name: _trimmed_text(100)
+    location_guidance: _trimmed_text(200)
+
+
 class LendingPolicy(BaseModel):
     """A provider's lending policy at one version (BR-RES-08). Contract: Lull + Minh read it.
 
@@ -142,3 +148,122 @@ class LendingPolicy(BaseModel):
     @property
     def extension_total(self) -> timedelta:
         return timedelta(minutes=self.extension_total_minutes)
+
+
+# BR-RES-08 sets no upper limit; these only keep reservation date arithmetic from overflowing.
+MAX_POLICY_MINUTES = 876_000 * 60  # 100 years
+MAX_POLICY_COUNT = 2_147_483_647  # the DB integer
+
+
+class LendingPolicySettings(BaseModel):
+    """The values a Provider Admin sets (BR-RES-08). Same names and units as LendingPolicy."""
+
+    max_period_minutes: int
+    min_lead_minutes: int
+    advance_limit_minutes: int
+    max_quantity_per_reservation: int
+    max_active_reservations_per_org: int
+    extension_minutes: int
+    extension_total_minutes: int
+    operating_weekdays: list[int]
+    opening_time: time
+    closing_time: time
+
+
+def _invalid(message: str) -> PydanticCustomError:
+    return PydanticCustomError("lending_policy", message)
+
+
+class LendingPolicyUpdate(LendingPolicySettings):
+    """A save from the settings form. Messages are in hours because the form is (BR-RES-08)."""
+
+    base_version: int  # the version the form was loaded from (optimistic concurrency)
+
+    @field_validator(
+        "max_period_minutes",
+        "min_lead_minutes",
+        "advance_limit_minutes",
+        "extension_minutes",
+        "extension_total_minutes",
+    )
+    @classmethod
+    def _period(cls, minutes: int) -> int:
+        if minutes <= 0 or minutes % 30:
+            raise _invalid("Enter a positive number of hours in 30-minute steps, e.g. 1.5.")
+        if minutes > MAX_POLICY_MINUTES:
+            raise _invalid(f"Enter at most {MAX_POLICY_MINUTES // 60:,} hours.")
+        return minutes
+
+    @field_validator("min_lead_minutes")
+    @classmethod
+    def _lead(cls, minutes: int) -> int:
+        if minutes < 60:
+            raise _invalid("The minimum lead time must be at least 1 hour.")
+        return minutes
+
+    @field_validator("advance_limit_minutes")
+    @classmethod
+    def _advance(cls, minutes: int, info: ValidationInfo) -> int:
+        lead = info.data.get("min_lead_minutes")
+        if lead is not None and minutes < lead:
+            raise _invalid("The advance-reservation limit must be at least the minimum lead time.")
+        return minutes
+
+    @field_validator("max_quantity_per_reservation", "max_active_reservations_per_org")
+    @classmethod
+    def _count(cls, n: int) -> int:
+        if n < 1:
+            raise _invalid("Enter a whole number of at least 1.")
+        if n > MAX_POLICY_COUNT:
+            raise _invalid(f"Enter at most {MAX_POLICY_COUNT:,}.")
+        return n
+
+    @field_validator("extension_total_minutes")
+    @classmethod
+    def _extension_total(cls, minutes: int, info: ValidationInfo) -> int:
+        max_period = info.data.get("max_period_minutes")
+        if max_period is not None and minutes <= max_period:
+            raise _invalid(
+                "The total period with extension must be longer than the maximum initial period."
+            )
+        return minutes
+
+    @field_validator("operating_weekdays")
+    @classmethod
+    def _weekdays(cls, days: list[int]) -> list[int]:
+        if not days:
+            raise _invalid("Pick at least one operating day.")
+        if any(d not in range(7) for d in days):
+            raise _invalid("Weekdays are 0 (Monday) to 6 (Sunday).")
+        return sorted(set(days))
+
+    @field_validator("opening_time", "closing_time")
+    @classmethod
+    def _half_hour(cls, t: time) -> time:
+        if t.tzinfo is not None or t.minute not in (0, 30) or t.second or t.microsecond:
+            raise _invalid("Use a KST time on the hour or half hour, e.g. 12:00 or 12:30.")
+        return t
+
+    @field_validator("closing_time")
+    @classmethod
+    def _closes_after_opening(cls, t: time, info: ValidationInfo) -> time:
+        opening = info.data.get("opening_time")
+        if opening is not None and t <= opening:
+            raise _invalid("Closing must be later than opening on the same day.")
+        return t
+
+
+class LendingPolicyVersionOut(LendingPolicySettings):
+    version: int  # 0 = built-in defaults
+    saved_at: datetime | None  # None for version 0
+    saved_by: str | None  # the Provider Admin's name; None for version 0 or a deleted account
+
+
+class LendingPolicyConflictDetail(BaseModel):
+    code: Literal["policy_version_conflict"] = "policy_version_conflict"
+    message: str
+    current: LendingPolicyVersionOut
+
+
+class LendingPolicyConflictResponse(BaseModel):
+    detail: LendingPolicyConflictDetail

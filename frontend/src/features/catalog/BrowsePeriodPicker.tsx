@@ -1,30 +1,12 @@
-﻿import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import {
+  kstTimestamp,
+  nextKstStart,
+  timeSlots,
+  toKstDraft,
+  type DateTimeDraft,
+} from './browsePeriodTime'
 import { placeCatalogPopover } from './catalogPopover'
-
-const kstOffset = 9 * 60 * 60 * 1000
-const halfHour = 30 * 60 * 1000
-const timeSlots = Array.from({ length: 48 }, (_, index) => {
-  const hour = String(Math.floor(index / 2)).padStart(2, '0')
-  return `${hour}:${index % 2 === 0 ? '00' : '30'}`
-})
-
-type DateTimeDraft = { date: string; time: string }
-
-function toKstDraft(timestamp: string | null): DateTimeDraft {
-  if (!timestamp || !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp)) return { date: '', time: '' }
-  const instant = Date.parse(timestamp)
-  if (!Number.isFinite(instant)) return { date: '', time: '' }
-  const local = new Date(instant + kstOffset).toISOString()
-  return {
-    date: local.slice(0, 10),
-    time: local.endsWith(':00.000Z') ? local.slice(11, 16) : local.slice(11, -1),
-  }
-}
-
-function nextKstStart() {
-  const boundary = Math.ceil(Date.now() / halfHour) * halfHour
-  return toKstDraft(new Date(boundary).toISOString())
-}
 
 function periodError(start: DateTimeDraft, end: DateTimeDraft) {
   if (!start.date || !start.time || !end.date || !end.time) {
@@ -44,18 +26,22 @@ function periodError(start: DateTimeDraft, end: DateTimeDraft) {
   return ''
 }
 
-function kstTimestamp(value: DateTimeDraft) {
-  return `${value.date}T${value.time}:00+09:00`
-}
-
 function BrowseTimeSelect({
   label,
   value,
   onChange,
+  choices,
+  disabled = false,
+  requiredFields,
+  errorId,
 }: {
   label: string
   value: string
   onChange: (time: string) => void
+  choices: readonly string[]
+  disabled?: boolean
+  requiredFields?: boolean
+  errorId?: string
 }) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -63,7 +49,7 @@ function BrowseTimeSelect({
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const display =
-    value && !timeSlots.includes(value) ? `${value} (invalid)` : value || 'Select time'
+    value && !choices.includes(value) ? `${value} (unavailable)` : value || 'Select time'
 
   useEffect(() => {
     if (!open) return
@@ -85,21 +71,24 @@ function BrowseTimeSelect({
   }
 
   function choose(index: number) {
-    onChange(timeSlots[index])
+    if (choices[index]) onChange(choices[index])
     close()
   }
 
   return (
     <div className="browse-time-field">
-      <span aria-hidden="true">Time</span>
+      <span aria-hidden="true">Time {requiredFields && <span className="error">*</span>}</span>
       <button
         ref={trigger}
         className="browse-tag-trigger browse-time-trigger"
         type="button"
-        aria-label={`${label}: ${display}`}
+        aria-label={`${label}: ${display}${requiredFields ? ' (required)' : ''}`}
+        aria-describedby={errorId}
+        aria-invalid={errorId ? true : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={id}
+        disabled={disabled || choices.length === 0}
         popoverTarget={id}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
@@ -133,7 +122,7 @@ function BrowseTimeSelect({
           const visible = list.matches(':popover-open')
           setOpen(visible)
           if (!visible) return
-          const index = Math.max(0, timeSlots.indexOf(value))
+          const index = Math.max(0, choices.indexOf(value))
           setActive(index)
           requestAnimationFrame(() => {
             if (!list.matches(':popover-open') || !trigger.current) return
@@ -156,7 +145,7 @@ function BrowseTimeSelect({
             choose(active)
             return
           }
-          const last = timeSlots.length - 1
+          const last = choices.length - 1
           const index = {
             ArrowUp: Math.max(0, active - 1),
             ArrowDown: Math.min(last, active + 1),
@@ -175,7 +164,7 @@ function BrowseTimeSelect({
           if (row.bottom > bottom) list.scrollTop += row.bottom - bottom
         }}
       >
-        {timeSlots.map((time, index) => (
+        {choices.map((time, index) => (
           <div
             key={time}
             id={`${id}-${index}`}
@@ -192,24 +181,47 @@ function BrowseTimeSelect({
   )
 }
 
-function PeriodBoundary({
+export function PeriodBoundary({
   label,
   value,
   onChange,
+  choices = timeSlots,
+  minDate,
+  maxDate,
+  disabled = false,
+  requiredFields,
+  errorId,
 }: {
-  label: 'Start' | 'End'
+  label: string
   value: DateTimeDraft
   onChange: (value: DateTimeDraft) => void
+  choices?: readonly string[]
+  minDate?: string
+  maxDate?: string
+  disabled?: boolean
+  requiredFields?: boolean
+  errorId?: string
 }) {
   return (
-    <fieldset className="browse-period-boundary">
+    <fieldset className="browse-period-boundary" disabled={disabled}>
       <legend>{label}</legend>
       <label>
-        Date
+        <span>
+          Date{' '}
+          {requiredFields && (
+            <span className="error" aria-hidden="true">
+              *
+            </span>
+          )}
+        </span>
         <input
           type="date"
           aria-label={`${label} date`}
+          aria-describedby={errorId}
+          aria-invalid={errorId ? true : undefined}
           value={value.date}
+          min={minDate}
+          max={maxDate}
           onChange={(event) => onChange({ ...value, date: event.target.value })}
           required
         />
@@ -218,6 +230,10 @@ function PeriodBoundary({
         label={`${label} time`}
         value={value.time}
         onChange={(time) => onChange({ ...value, time })}
+        choices={choices}
+        disabled={disabled}
+        requiredFields={requiredFields}
+        errorId={errorId}
       />
     </fieldset>
   )

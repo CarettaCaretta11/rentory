@@ -88,3 +88,48 @@ Center 2F), so reservations work right away.
   Use this only for local testing.
 - **No tunnel link in the logs:** the network may block Cloudflare (some campus networks do). Try a
   phone hotspot.
+
+## Running on a server (for the client to test over several days)
+
+The laptop link only works while the laptop is on. For a link that stays up, run the same stack on a
+small cloud server. It gets a fixed `https://` address based on its IP through the free
+[sslip.io](https://sslip.io) service, so no domain is needed.
+
+**1. Create the server** (for example a DigitalOcean Droplet; new accounts get trial credit):
+Ubuntu 24.04, **2 GB RAM** (1 GB is too small to build the frontend), Singapore region (closest to
+Korea), log in with an SSH key. Note its IP address, e.g. `203.0.113.7`.
+If the provider has a firewall, allow only ports 22, 80 and 443.
+
+**2. Install Docker and get the code** (on the server, over SSH):
+```
+ssh root@203.0.113.7
+curl -fsSL https://get.docker.com | sh
+git clone https://github.com/CarettaCaretta11/rentory.git && cd rentory
+cp deploy/demo/.env.demo.example .env.demo
+nano .env.demo
+```
+The repository is private, so `git clone` asks for your GitHub user name and a personal access token
+(GitHub, Settings, Developer settings, Personal access tokens, with read access to the repo).
+
+In `.env.demo`: set **new** passwords (not ones that were shared in a chat or a slide), and:
+```
+DEMO_SITE=203-0-113-7.sslip.io
+DEMO_URL=https://203-0-113-7.sslip.io
+```
+(your IP with dashes instead of dots).
+
+**3. Start it:**
+```
+docker compose -f docker-compose.demo.yml -f docker-compose.server.yml --env-file .env.demo up -d --build
+```
+After a few minutes, `https://203-0-113-7.sslip.io` works from anywhere. The first visit can take a few
+seconds longer while Caddy gets the HTTPS certificate.
+
+**Updating** after new merges: `git pull`, then the start command again.
+**Starting over** with fresh demo data: the same command with `down -v` instead of `up -d --build`, then start.
+**When testing is over**, delete the server in the provider's dashboard so it stops costing money.
+
+Good to know for testers: pickup only opens at a reservation's start time, and the default lending
+policy allows reservations only on weekdays, 12:00 to 18:00 KST, at least 1 hour ahead. As the Provider
+Admin (`clubs.op1@kaist.ac.kr`), they can widen the opening days and hours on the **Lending policy** page
+to test the whole flow at any time.

@@ -1,6 +1,8 @@
 # Web server for the demo stack (docker-compose.demo.yml).
 # One address for everything, so the session cookie and CSRF header work exactly like in dev.
-:80 {
+# On a laptop DEMO_SITE is not set, so Caddy listens on plain :80 behind the tunnel. On a server
+# (docker-compose.server.yml) DEMO_SITE is the server's address, and Caddy gets HTTPS for it.
+{$DEMO_SITE::80} {
 	encode gzip
 
 	# API: forwarded unchanged (the backend serves /api/v1/...)

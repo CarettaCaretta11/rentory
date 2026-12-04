@@ -1,0 +1,28 @@
+# Server mode for the demo stack: use on a small cloud server so the client can test for days.
+# It adds to docker-compose.demo.yml (both files are needed). Guide: docs/demo.md, "Running on a server".
+#
+#   docker compose -f docker-compose.demo.yml -f docker-compose.server.yml --env-file .env.demo up -d --build
+#
+# What changes compared with the laptop setup:
+#   - Caddy answers on the server's own address (DEMO_SITE, e.g. 203-0-113-7.sslip.io) and gets a free
+#     HTTPS certificate for it automatically, so the link never changes.
+#   - Ports 80 and 443 are opened on the server; the Cloudflare tunnel is not started.
+
+services:
+  web:
+    environment:
+      DEMO_SITE: ${DEMO_SITE}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - demo_caddy_data:/data      # keeps the HTTPS certificate between restarts
+      - demo_caddy_config:/config
+
+  tunnel:
+    # Not needed on a server. Only starts if someone asks for this profile explicitly.
+    profiles: ["laptop-only"]
+
+volumes:
+  demo_caddy_data:
+  demo_caddy_config:

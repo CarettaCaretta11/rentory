@@ -355,6 +355,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bookmarks */
+        get: operations["bookmarks_api_v1_orgs__org_id__bookmarks_get"];
+        put?: never;
+        /**
+         * Bookmark Add
+         * @description 404 unless the item is public now; 409 if already saved or at the 200 limit.
+         */
+        post: operations["bookmark_add_api_v1_orgs__org_id__bookmarks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/bookmarks/{bookmark_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Bookmark Delete */
+        delete: operations["bookmark_delete_api_v1_orgs__org_id__bookmarks__bookmark_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers/{provider_id}/lending-policy": {
         parameters: {
             query?: never;
@@ -1614,6 +1652,50 @@ export interface components {
              */
             file: string;
         };
+        /** BookmarkIn */
+        BookmarkIn: {
+            /** Item Type Id */
+            item_type_id: number;
+        };
+        /** BookmarkOut */
+        BookmarkOut: {
+            /** Id */
+            id: number;
+            /** Provider Id */
+            provider_id: number;
+            /** Provider Name */
+            provider_name: string;
+            /** Item Type Id */
+            item_type_id: number;
+            /** Item Name */
+            item_name: string;
+            /** Lending Target */
+            lending_target: string;
+            /** Available */
+            available: boolean;
+            /** Photo Url */
+            photo_url: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** BookmarkPage */
+        BookmarkPage: {
+            /** Items */
+            items: components["schemas"]["BookmarkOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+            /** Count */
+            count: number;
+            /** Limit */
+            limit: number;
+        };
         /** BorrowerReservationDetail */
         BorrowerReservationDetail: {
             /** Number */
@@ -2254,7 +2336,8 @@ export interface components {
         };
         /**
          * NotificationSettingsIn
-         * @description Per-account channel settings (MAIL-PREF-01). Web push is not offered (see docs/demo.md).
+         * @description Per-account channel settings (MAIL-PREF-01). Only email: web push is not offered
+         *     (client QA #3: email is the channel we rely on).
          */
         NotificationSettingsIn: {
             /** Email Notifications */
@@ -3358,6 +3441,106 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApplicationOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bookmarks_api_v1_orgs__org_id__bookmarks_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                provider_id?: number | null;
+                item_type_id?: number | null;
+            };
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookmarkPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bookmark_add_api_v1_orgs__org_id__bookmarks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookmarkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookmarkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bookmark_delete_api_v1_orgs__org_id__bookmarks__bookmark_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                bookmark_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

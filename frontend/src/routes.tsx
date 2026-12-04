@@ -3,6 +3,7 @@ import AppLayout from './layout/AppLayout'
 import LoginPage from './features/auth/LoginPage'
 import SignupPage from './features/auth/SignupPage'
 import ProfilePage from './features/auth/ProfilePage'
+import BookmarksPage from './features/orgs/BookmarksPage'
 import { PrivacyPage, TermsPage } from './features/auth/LegalPages'
 import BrowseItemDetailPage from './features/catalog/BrowseItemDetailPage'
 import ProvidersPage from './features/catalog/ProvidersPage'
@@ -51,6 +52,7 @@ export const router = createBrowserRouter([
       },
       { path: 'notifications', element: <NotificationsPage /> },
       { path: 'profile', element: <ProfilePage /> },
+      { path: 'bookmarks', element: <BookmarksPage /> },
     ],
   },
 ])

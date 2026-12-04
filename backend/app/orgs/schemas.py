@@ -159,6 +159,39 @@ class StaffRoleChange(BaseModel):
     role: ProviderRole
 
 
+# --- Bookmarks (S9: ORG-BOOKMARK-01..06, BR-BOOKMARK-01) ------------------------------------
+
+BOOKMARK_LIMIT = 200  # per borrower organization, across all providers
+BOOKMARK_PAGE_SIZE = 20  # BR-LIST-01
+
+
+class BookmarkIn(BaseModel):
+    item_type_id: int = Field(gt=0)
+
+
+class BookmarkOut(BaseModel):
+    id: int
+    provider_id: int
+    provider_name: str
+    item_type_id: int
+    item_name: str
+    lending_target: str
+    # False when the provider or the item is no longer public or active (BR-BOOKMARK-01):
+    # shown as unavailable, without a photo or a link to the detail page.
+    available: bool
+    photo_url: str | None
+    created_at: datetime
+
+
+class BookmarkPage(BaseModel):
+    items: list[BookmarkOut]
+    page: int
+    page_size: int
+    total: int  # matching the provider filter
+    count: int  # all of this organization's bookmarks, for the limit
+    limit: int
+
+
 class CounterUpdate(BaseModel):
     place_name: _trimmed_text(100)
     location_guidance: _trimmed_text(200)

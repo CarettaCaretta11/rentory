@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, Query, status
 from app.auth.deps import CurrentSession, CurrentUser
 from app.core.db import DbSession
 from app.core.time import to_kst, utcnow
-from app.orgs.deps import require_platform_admin, require_provider_role
-from app.orgs.models import ApplicationStatus, OrgApplication, Role
+from app.orgs.bookmarks import add_bookmark, delete_bookmark, list_bookmarks
+from app.orgs.deps import require_org_role, require_platform_admin, require_provider_role
+from app.orgs.models import CAN_BORROW, ApplicationStatus, OrgApplication, Role
 from app.orgs.provider_settings import (
     add_closure_day,
     provider_visibility,
@@ -20,6 +21,9 @@ from app.orgs.schemas import (
     ApplicationForReviewOut,
     ApplicationIn,
     ApplicationOut,
+    BookmarkIn,
+    BookmarkOut,
+    BookmarkPage,
     ClosureDayAdded,
     ClosureDayIn,
     Counter,
@@ -279,4 +283,43 @@ def staff_remove(provider_id: int, user_id: int, sess: CurrentSession, db: DbSes
     """409 if this would leave no Provider Admin, or an open reservation with nobody who may
     process it (BR-03). Logs the person out everywhere."""
     remove_staff(db, sess, provider_id, user_id)
+    db.commit()
+
+
+# Bookmarks (S9, BR-BOOKMARK-01). Any member sees them; Owner, Admin and Editor change them.
+@router.get(
+    "/{org_id}/bookmarks",
+    response_model=BookmarkPage,
+    dependencies=[Depends(require_org_role())],
+)
+def bookmarks(
+    org_id: int,
+    db: DbSession,
+    page: Annotated[int, Query(ge=1)] = 1,
+    provider_id: Annotated[int | None, Query(gt=0)] = None,
+    item_type_id: Annotated[int | None, Query(gt=0)] = None,
+) -> BookmarkPage:
+    return list_bookmarks(db, org_id, page=page, provider_id=provider_id, item_type_id=item_type_id)
+
+
+@router.post(
+    "/{org_id}/bookmarks",
+    response_model=BookmarkOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_org_role(*CAN_BORROW))],
+)
+def bookmark_add(org_id: int, data: BookmarkIn, user: CurrentUser, db: DbSession) -> BookmarkOut:
+    """404 unless the item is public now; 409 if already saved or at the 200 limit."""
+    added = add_bookmark(db, org_id, user, data.item_type_id)
+    db.commit()
+    return added
+
+
+@router.delete(
+    "/{org_id}/bookmarks/{bookmark_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_org_role(*CAN_BORROW))],
+)
+def bookmark_delete(org_id: int, bookmark_id: int, db: DbSession) -> None:
+    delete_bookmark(db, org_id, bookmark_id)
     db.commit()

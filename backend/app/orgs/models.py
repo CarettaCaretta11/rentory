@@ -202,3 +202,22 @@ class ProviderClosureDay(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Bookmark(Base):
+    """A borrower organization's saved item (S9, BR-BOOKMARK-01). Shared by the organization's
+    members; it stays when the member who added it leaves or withdraws.
+    """
+
+    __tablename__ = "bookmarks"
+    __table_args__ = (UniqueConstraint("borrower_org_id", "item_type_id"),)  # ORG-BOOKMARK-02
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    borrower_org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    # Kept next to the item for the provider filter; an item type never changes provider.
+    provider_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    item_type_id: Mapped[int] = mapped_column(ForeignKey("item_types.id", ondelete="CASCADE"))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

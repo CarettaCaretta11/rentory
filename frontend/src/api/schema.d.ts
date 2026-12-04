@@ -659,11 +659,66 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Reservations
-         * @description The provider's reservations, newest application first (BR-LIST-01).
-         *     `?status=pending_approval` is the review queue.
+         * Operator History
+         * @description The provider's history (M8), newest application first, 20 per page (BR-LIST-01).
+         *     The task list (M6) covers what needs doing now.
          */
-        get: operations["list_reservations_api_v1_providers__provider_id__reservations_get"];
+        get: operations["operator_history_api_v1_providers__provider_id__reservations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/reservations/{reservation_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operator History Detail */
+        get: operations["operator_history_detail_api_v1_providers__provider_id__reservations__reservation_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Borrower History
+         * @description The active org's history (M8, client QA #6). Viewers keep Lull's basic list instead,
+         *     since this shows who did what (BR-ACCESS-01).
+         */
+        get: operations["borrower_history_api_v1_orgs__org_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/reservations/{reservation_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Borrower History Detail */
+        get: operations["borrower_history_detail_api_v1_orgs__org_id__reservations__reservation_id__history_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1328,6 +1383,53 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HistoryDetail */
+        HistoryDetail: {
+            /** Events */
+            events: components["schemas"]["HistoryEvent"][];
+            /** Units */
+            units: components["schemas"]["ReturnUnitOut"][];
+        };
+        /** HistoryEvent */
+        HistoryEvent: {
+            /** Kind */
+            kind: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Actor */
+            actor?: string | null;
+            /** Comment */
+            comment?: string | null;
+        };
+        /** HistoryRow */
+        HistoryRow: {
+            /** Id */
+            id: number;
+            /** Number */
+            number: string;
+            /** Org */
+            org: string;
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            status: components["schemas"]["TransactionStatus"];
+            /** Overdue */
+            overdue: boolean;
         };
         /**
          * InspectionResult
@@ -3203,10 +3305,13 @@ export interface operations {
             };
         };
     };
-    list_reservations_api_v1_providers__provider_id__reservations_get: {
+    operator_history_api_v1_providers__provider_id__reservations_get: {
         parameters: {
             query?: {
                 status?: components["schemas"]["TransactionStatus"] | null;
+                start?: string | null;
+                end?: string | null;
+                item?: string;
                 page?: number;
             };
             header?: never;
@@ -3223,7 +3328,108 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReservationForOperator"][];
+                    "application/json": components["schemas"]["HistoryRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_history_detail_api_v1_providers__provider_id__reservations__reservation_id__history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    borrower_history_api_v1_orgs__org_id__history_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["TransactionStatus"] | null;
+                start?: string | null;
+                end?: string | null;
+                item?: string;
+                page?: number;
+            };
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    borrower_history_detail_api_v1_orgs__org_id__reservations__reservation_id__history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryDetail"];
                 };
             };
             /** @description Validation Error */

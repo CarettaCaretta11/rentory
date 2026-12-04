@@ -219,7 +219,7 @@ def submit(
         )
         for asset_id in asset_ids:
             units[asset_id][0].asset_state = AssetProgress.AWAITING_ONLINE_CONFIRMATION
-        record_event(db, r.id, LoanEventKind.RETURN_REQUESTED, user_id)
+        record_event(db, r.id, LoanEventKind.RETURN_REQUESTED, user_id, request.description)
         for to in {user_id, r.person_in_charge_id}:
             notify(
                 db,

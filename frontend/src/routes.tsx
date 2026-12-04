@@ -11,6 +11,7 @@ import MyReservationsPage from './features/reservations/MyReservationsPage'
 import OrgsPage from './features/orgs/OrgsPage'
 import AdminPage from './features/orgs/AdminPage'
 import OperatorPage from './features/loans/OperatorPage'
+import HistoryPage from './features/loans/HistoryPage'
 import OperatorReservationPage from './features/loans/OperatorReservationPage'
 import ReturnRequestPage from './features/loans/ReturnRequestPage'
 import NotificationsPage from './features/notifications/NotificationsPage'
@@ -34,9 +35,11 @@ export const router = createBrowserRouter([
       { path: 'catalog/manage', element: <ItemTypeManagementPage /> },
       { path: 'reservations', element: <MyReservationsPage /> },
       { path: 'reservations/:reservationId/return', element: <ReturnRequestPage /> },
+      { path: 'history', element: <HistoryPage /> },
       { path: 'orgs', element: <OrgsPage /> },
       { path: 'admin', element: <AdminPage /> },
       { path: 'operator', element: <OperatorPage /> },
+      { path: 'operator/:providerId/history', element: <HistoryPage /> },
       {
         path: 'operator/:providerId/reservations/:reservationId',
         element: <OperatorReservationPage />,

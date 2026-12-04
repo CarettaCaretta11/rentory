@@ -11,6 +11,7 @@ import { useLocation, useSearchParams } from 'react-router'
 import { formatKst } from './applications'
 import { CounterSection } from './CounterSection'
 import { ClosureDaysSection, VisibilitySection } from './ProviderSettingsSections'
+import { StaffSection } from './StaffSection'
 import { useUnsavedChangesGuard } from './leaveGuard'
 import {
   changedFields,
@@ -139,6 +140,7 @@ function PolicyScreen(props: {
           <VisibilitySection providerId={org.id} canEdit={canEdit} />
           <CounterSection providerId={org.id} canEdit={canEdit} onDirtyChange={setCounterDirty} />
           <ClosureDaysSection providerId={org.id} canEdit={canEdit} />
+          <StaffSection providerId={org.id} canEdit={canEdit} />
           {policy.isPending && <p>Loading the policy…</p>}
           {policy.isError && (
             <div className="policy-callout policy-callout-error" role="alert">

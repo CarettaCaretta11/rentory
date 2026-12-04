@@ -1,10 +1,10 @@
 """M8: history with filters, and the event timeline (LOAN-HISTORY-01..05, BR-LOAN-03)."""
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from sqlalchemy import select
 
-from app.core.time import to_kst, utcnow
+from app.core.time import KST, to_kst, utcnow
 from app.loans.state import AssetProgress
 from app.orgs.models import Role
 from app.reservations.models import ReservationAsset
@@ -49,6 +49,11 @@ def test_timeline(client, s):
 
 def test_list_and_filters(client, db, make_user, s):
     r, now = s["r"], utcnow()
+    # Keep the loan inside one KST day (13:00-16:00); "now + 2 days, 3 h long" crosses
+    # midnight when the test runs after 21:00 KST and the day filters below then fail.
+    r.start_at = datetime.combine(to_kst(r.start_at).date(), time(13), KST)
+    r.end_at = r.start_at + timedelta(hours=3)
+    db.flush()
     ops = f"/api/v1/providers/{s['provider'].id}/reservations"
     [row] = _rows(client, ops)
     assert (row["org"], row["status"], row["overdue"]) == ("Hiking Club", "on_loan", False)

@@ -25,3 +25,6 @@ backend/storage/
 !.vscode/extensions.json
 .idea/
 .DS_Store
+
+# demo deployment settings (passwords)
+.env.demo

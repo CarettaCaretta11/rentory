@@ -3,8 +3,11 @@
 Everyone: add your own demo rows (items, reservations...) in a function below and call it
 from main(), so the whole team and the Dec 7 demo share one realistic dataset.
 
-All seeded accounts use the password  rentory-dev-pass  (once Dat's login exists).
+All seeded accounts use the password  rentory-dev-pass, or $SEED_PASSWORD if it is set
+(the demo stack sets it, see docs/demo.md).
 """
+
+import os
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -23,7 +26,7 @@ from app.orgs.models import (
 )
 from app.orgs.service import create_personal_org
 
-DEV_PASSWORD = "rentory-dev-pass"
+DEV_PASSWORD = os.environ.get("SEED_PASSWORD") or "rentory-dev-pass"
 
 
 def _user(db: Session, email: str, name: str, student_id: str, *, admin: bool = False) -> User:
@@ -153,7 +156,7 @@ def main() -> None:
         if db.scalar(select(User.id).limit(1)) is None:
             seed_core(db)
             db.flush()
-            print("Seeded users and organizations. Password for every account:", DEV_PASSWORD)
+            print("Seeded users and organizations.")
         else:
             print("Users already exist: skipped.")
 

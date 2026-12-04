@@ -768,6 +768,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/{provider_id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Operator Tasks
+         * @description The operator task list (M6). The screen polls it every 30 s (INT-COMM-06).
+         */
+        get: operations["operator_tasks_api_v1_providers__provider_id__tasks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers/{provider_id}/reservations": {
         parameters: {
             query?: never;
@@ -1909,6 +1929,19 @@ export interface components {
              */
             created_at: string;
         };
+        /** OperatorTasks */
+        OperatorTasks: {
+            /** Reviews */
+            reviews: components["schemas"]["TaskOut"][];
+            /** Pickups */
+            pickups: components["schemas"]["TaskOut"][];
+            /** Online Returns */
+            online_returns: components["schemas"]["TaskOut"][];
+            /** Inspections */
+            inspections: components["schemas"]["TaskOut"][];
+            /** Overdue */
+            overdue: components["schemas"]["TaskOut"][];
+        };
         /**
          * OrgKind
          * @enum {string}
@@ -2278,6 +2311,29 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+        };
+        /**
+         * TaskOut
+         * @description One row of the operator task list; links to the reservation's operator page.
+         */
+        TaskOut: {
+            /** Reservation Id */
+            reservation_id: number;
+            /** Number */
+            number: string;
+            /** Borrower */
+            borrower: string;
+            /** Item Name */
+            item_name: string;
+            /** Units */
+            units: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Late */
+            late: boolean;
         };
         /**
          * TransactionStatus
@@ -4224,6 +4280,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReservationConflictResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_tasks_api_v1_providers__provider_id__tasks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorTasks"];
                 };
             };
             /** @description Validation Error */

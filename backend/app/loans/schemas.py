@@ -125,3 +125,23 @@ class CollectIn(BaseModel):
 
 class RejectReturnIn(BaseModel):
     reason: Reason
+
+
+class TaskOut(BaseModel):
+    """One row of the operator task list; links to the reservation's operator page."""
+
+    reservation_id: int
+    number: str
+    borrower: str  # borrower organization name
+    item_name: str
+    units: int  # reserved quantity, or the units at this stage
+    at: datetime  # approval deadline, start, oldest request/collection, or return deadline
+    late: bool  # waiting more than 24 h (BR-MAIL-01), or overdue
+
+
+class OperatorTasks(BaseModel):
+    reviews: list[TaskOut]  # pending approval, earliest deadline first
+    pickups: list[TaskOut]  # confirmed, starting today (KST), window still open
+    online_returns: list[TaskOut]  # online return requests waiting for collection
+    inspections: list[TaskOut]  # collected, waiting for inspection
+    overdue: list[TaskOut]  # past the return deadline with units still out

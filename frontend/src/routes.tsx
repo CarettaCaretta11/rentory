@@ -13,6 +13,7 @@ import OrgsPage from './features/orgs/OrgsPage'
 import AdminPage from './features/orgs/AdminPage'
 import LendingPolicyPage from './features/orgs/LendingPolicyPage'
 import OperatorPage from './features/loans/OperatorPage'
+import OperatorReservationPage from './features/loans/OperatorReservationPage'
 import ReturnRequestPage from './features/loans/ReturnRequestPage'
 import NotificationsPage from './features/notifications/NotificationsPage'
 
@@ -40,6 +41,10 @@ export const router = createBrowserRouter([
       { path: 'orgs', element: <OrgsPage /> },
       { path: 'admin', element: <AdminPage /> },
       { path: 'operator', element: <OperatorPage /> },
+      {
+        path: 'operator/:providerId/reservations/:reservationId',
+        element: <OperatorReservationPage />,
+      },
       { path: 'notifications', element: <NotificationsPage /> },
     ],
   },

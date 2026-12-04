@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useParams } from 'react-router'
-import { ApiError, api } from '../../api/client'
+import { api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { useMe } from '../auth/useMe'
 import { orgKey, useActiveOrg } from '../orgs'
 import { formatKst } from '../orgs/applications'
+import { STATE, check, messageOf, thumb, toggle } from './shared'
 
 /**
  * M4: the borrower asks to return some or all units, with 1-5 photos (RETURN-REQUEST-01..07,
@@ -18,26 +19,6 @@ type Photo = { file: File; url: string; shows: number[] }
 
 const MAX_PHOTOS = 5
 const MAX_BYTES = 16 * 1024 * 1024 // BR-FILE-01; the server checks again
-const thumb = { width: 120, height: 90, objectFit: 'cover', borderRadius: 6 } as const
-const check = { display: 'inline-flex', alignItems: 'center', gap: 6, marginRight: 12 } as const
-
-const STATE: Record<string, string> = {
-  on_loan: 'Not returned',
-  awaiting_online_confirmation: 'Return requested, waiting for collection',
-  awaiting_inspection: 'Collected, waiting for inspection',
-  inspected_normal: 'Returned',
-  inspected_damaged: 'Returned (damaged)',
-  loss_closed: 'Closed as lost',
-}
-
-function messageOf(e: unknown) {
-  if (e instanceof ApiError && typeof e.detail === 'string') return e.detail
-  return 'Something went wrong. Please try again.'
-}
-
-function toggle(ids: number[], id: number) {
-  return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
-}
 
 export default function ReturnRequestPage() {
   const reservationId = Number(useParams().reservationId)

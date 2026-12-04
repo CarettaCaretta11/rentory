@@ -844,6 +844,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/reservations/{reservation_id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Return Page
+         * @description The borrower's return screen: handed-over units and their return requests.
+         */
+        get: operations["return_page_api_v1_orgs__org_id__reservations__reservation_id__return_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/reservations/{reservation_id}/return-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Return
+         * @description Multipart: `asset_ids` (repeat per asset), `photos` (1-5 files), `photo_assets` like
+         *     `[[1, 2], [2]]` (one list per photo, same order) and an optional `description`.
+         */
+        post: operations["request_return_api_v1_orgs__org_id__reservations__reservation_id__return_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/reservations/{reservation_id}/return-requests/{request_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Return */
+        post: operations["cancel_return_api_v1_orgs__org_id__reservations__reservation_id__return_requests__request_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/reservations/{reservation_id}/return-photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Borrower Return Photo */
+        get: operations["borrower_return_photo_api_v1_orgs__org_id__reservations__reservation_id__return_photos__photo_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/reservations/{reservation_id}/return-photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operator Return Photo */
+        get: operations["operator_return_photo_api_v1_providers__provider_id__reservations__reservation_id__return_photos__photo_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1012,6 +1104,23 @@ export interface components {
             status: components["schemas"]["AssetOperatingStatus"];
             /** Reason */
             reason: string;
+        };
+        /** Body_request_return_api_v1_orgs__org_id__reservations__reservation_id__return_requests_post */
+        Body_request_return_api_v1_orgs__org_id__reservations__reservation_id__return_requests_post: {
+            /** Asset Ids */
+            asset_ids: number[];
+            /** Photos */
+            photos: string[];
+            /**
+             * Photo Assets
+             * @description JSON: per photo, the asset ids it shows
+             */
+            photo_assets: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
         };
         /** Body_upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post */
         Body_upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post: {
@@ -1185,6 +1294,11 @@ export interface components {
          * @enum {string}
          */
         BrowseTarget: "individual" | "organization";
+        /** CancelReturnIn */
+        CancelReturnIn: {
+            /** Asset Ids */
+            asset_ids: number[];
+        };
         /** CatalogPage[AssetHistoryOut] */
         CatalogPage_AssetHistoryOut_: {
             /** Items */
@@ -1775,6 +1889,74 @@ export interface components {
         ReservationValidationResponse: {
             /** Detail */
             detail: components["schemas"]["ReservationErrorDetail"] | components["schemas"]["RequestValidationDetail"][];
+        };
+        /**
+         * ReturnOutcome
+         * @enum {string}
+         */
+        ReturnOutcome: "cancelled";
+        /** ReturnPhotoOut */
+        ReturnPhotoOut: {
+            /** Id */
+            id: number;
+            /** Asset Ids */
+            asset_ids: number[];
+            /** Url */
+            url: string;
+        };
+        /** ReturnRequestAssetOut */
+        ReturnRequestAssetOut: {
+            /** Asset Id */
+            asset_id: number;
+            outcome: components["schemas"]["ReturnOutcome"] | null;
+        };
+        /** ReturnRequestOut */
+        ReturnRequestOut: {
+            /** Id */
+            id: number;
+            /** Requester Id */
+            requester_id: number | null;
+            /** Description */
+            description: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Assets */
+            assets: components["schemas"]["ReturnRequestAssetOut"][];
+            /** Photos */
+            photos: components["schemas"]["ReturnPhotoOut"][];
+        };
+        /** ReturnUnitOut */
+        ReturnUnitOut: {
+            /** Asset Id */
+            asset_id: number;
+            /** Asset Number */
+            asset_number: string;
+            state: components["schemas"]["AssetProgress"];
+        };
+        /**
+         * ReturnView
+         * @description The borrower's return screen (M4): handed-over units and every return request so far.
+         */
+        ReturnView: {
+            /** Reservation Id */
+            reservation_id: number;
+            /** Number */
+            number: string;
+            status: components["schemas"]["TransactionStatus"];
+            /** Item Name */
+            item_name: string;
+            /**
+             * Return By
+             * Format: date-time
+             */
+            return_by: string;
+            /** Units */
+            units: components["schemas"]["ReturnUnitOut"][];
+            /** Requests */
+            requests: components["schemas"]["ReturnRequestOut"][];
         };
         /**
          * Role
@@ -3936,6 +4118,177 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PickupView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    return_page_api_v1_orgs__org_id__reservations__reservation_id__return_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_return_api_v1_orgs__org_id__reservations__reservation_id__return_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_request_return_api_v1_orgs__org_id__reservations__reservation_id__return_requests_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_return_api_v1_orgs__org_id__reservations__reservation_id__return_requests__request_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                reservation_id: number;
+                request_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelReturnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    borrower_return_photo_api_v1_orgs__org_id__reservations__reservation_id__return_photos__photo_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+                reservation_id: number;
+                photo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_return_photo_api_v1_providers__provider_id__reservations__reservation_id__return_photos__photo_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                reservation_id: number;
+                photo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

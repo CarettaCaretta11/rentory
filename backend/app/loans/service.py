@@ -301,8 +301,11 @@ def hand_over(
     assigned = _held(db, r)
     swaps = asset_ids - assigned.keys()
     if swaps:
-        # Lock the units so two counters can't swap the same one into different loans.
-        db.scalars(select(Asset.id).where(Asset.id.in_(swaps)).with_for_update()).all()
+        # Lock the units so two counters can't swap the same one into different loans. Ascending
+        # id order, like reservation creation (L6), so the two never deadlock.
+        db.scalars(
+            select(Asset.id).where(Asset.id.in_(swaps)).order_by(Asset.id).with_for_update()
+        ).all()
         if not swaps <= {a.id for a in swap_candidates(db, r, now)}:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,

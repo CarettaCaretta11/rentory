@@ -1,0 +1,95 @@
+# Demo stack for presenting Rentory from one laptop. Full guide: docs/demo.md
+#
+#   cp deploy/demo/.env.demo.example .env.demo     # then set the passwords in it
+#   docker compose -f docker-compose.demo.yml --env-file .env.demo up -d --build
+#   docker compose -f docker-compose.demo.yml logs tunnel | grep trycloudflare
+#
+# Differences from the dev stack (docker-compose.yml):
+#   - production mode (ENV=prod): no dev "log in as" picker, secure cookies, no auto-reload
+#   - the frontend is a production build served by Caddy, which also forwards /api to the backend
+#   - all email goes to the Mailpit demo inbox at /mail/, behind a password
+#   - a Cloudflare quick tunnel gives the laptop a public https link (no account needed)
+#   - only the web server is reachable from the laptop (http://localhost:8080); nothing else
+#     publishes a port
+
+x-backend-env: &backend-env
+  ENV: prod
+  # The database password is passed separately (PGPASSWORD), not inside the URL.
+  DATABASE_URL: postgresql+psycopg://rentory@db:5432/rentory
+  PGPASSWORD: ${DEMO_DB_PASSWORD}
+  STORAGE_ROOT: /var/lib/rentory/storage
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  MAIL_FROM: Rentory Demo <no-reply@rentory.demo>
+  FRONTEND_URL: ${DEMO_URL:-http://localhost:8080}
+  COOKIE_SECURE: ${DEMO_COOKIE_SECURE:-true}
+  SEED_PASSWORD: ${DEMO_ACCOUNT_PASSWORD}
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rentory
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD}
+      POSTGRES_DB: rentory
+    volumes:
+      - demo_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rentory"]
+      interval: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_WEBROOT: mail
+      MP_UI_AUTH: ${DEMO_MAIL_LOGIN}
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment: *backend-env
+    # Migrate, add the demo data if it isn't there yet (safe to repeat), then serve.
+    command: >
+      sh -c "alembic upgrade head && python -m app.seed &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+             --proxy-headers --forwarded-allow-ips '*'"
+    volumes:
+      - demo_media:/var/lib/rentory/storage
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 5s
+      retries: 30
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    environment: *backend-env
+    command: python -m app.jobs.worker
+    volumes:
+      - demo_media:/var/lib/rentory/storage
+    depends_on:
+      backend: { condition: service_healthy }
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    volumes:
+      - ./deploy/demo/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports: ["127.0.0.1:8080:80"]
+    depends_on:
+      backend: { condition: service_healthy }
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://web:80
+    depends_on: [web]
+
+volumes:
+  demo_pgdata:
+  demo_media:

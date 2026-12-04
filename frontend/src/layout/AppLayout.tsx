@@ -63,7 +63,7 @@ function Shell({ me }: { me: Me }) {
           <ActiveOrgSelector />
         </div>
         <div className="user">
-          {me.name}
+          <NavLink to="/profile">{me.name}</NavLink>
           <button
             className="link"
             onClick={async () => {

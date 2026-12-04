@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.auth.deps import CurrentUser
+from app.auth.deps import CurrentSession, CurrentUser
 from app.core.db import DbSession
 from app.core.time import to_kst, utcnow
 from app.orgs.deps import require_platform_admin, require_provider_role
@@ -32,6 +32,9 @@ from app.orgs.schemas import (
     ProviderVisibility,
     ProviderVisibilityOut,
     RejectApplicationIn,
+    StaffAdd,
+    StaffMember,
+    StaffRoleChange,
 )
 from app.orgs.service import (
     approve_application,
@@ -48,6 +51,7 @@ from app.orgs.service import (
     save_lending_policy,
     submit_application,
 )
+from app.orgs.staff import add_staff, change_role, list_staff, remove_staff
 
 router = APIRouter(prefix="/orgs", tags=["orgs"])
 provider_router = APIRouter(prefix="/providers", tags=["providers"])
@@ -224,3 +228,55 @@ def update_visibility(
     saved = set_provider_visibility(db, provider_id, data.is_public)
     db.commit()
     return saved
+
+
+# Provider staff (S5). Staff can see who is on the team; only the Provider Admin changes it,
+# and every change needs re-auth: action provider.staff.add with target "<provider>:<email>",
+# provider.staff.role / provider.staff.remove with target "<provider>:<user id>".
+@provider_router.get(
+    "/{provider_id}/staff",
+    response_model=list[StaffMember],
+    dependencies=[Depends(require_provider_role())],
+)
+def staff(provider_id: int, db: DbSession) -> list[StaffMember]:
+    return list_staff(db, provider_id)
+
+
+@provider_router.post(
+    "/{provider_id}/staff",
+    response_model=StaffMember,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+)
+def staff_add(provider_id: int, data: StaffAdd, sess: CurrentSession, db: DbSession) -> StaffMember:
+    """Add an existing account by email. 404 if no active account uses it, 409 if already
+    staff. The new member is logged out everywhere so their next login has the role."""
+    added = add_staff(db, sess, provider_id, data.email, data.role)
+    db.commit()
+    return added
+
+
+@provider_router.patch(
+    "/{provider_id}/staff/{user_id}",
+    response_model=StaffMember,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+)
+def staff_role(
+    provider_id: int, user_id: int, data: StaffRoleChange, sess: CurrentSession, db: DbSession
+) -> StaffMember:
+    """409 if this would leave no Provider Admin. Logs the person out everywhere."""
+    changed = change_role(db, sess, provider_id, user_id, data.role)
+    db.commit()
+    return changed
+
+
+@provider_router.delete(
+    "/{provider_id}/staff/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+)
+def staff_remove(provider_id: int, user_id: int, sess: CurrentSession, db: DbSession) -> None:
+    """409 if this would leave no Provider Admin, or an open reservation with nobody who may
+    process it (BR-03). Logs the person out everywhere."""
+    remove_staff(db, sess, provider_id, user_id)
+    db.commit()

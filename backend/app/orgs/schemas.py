@@ -3,7 +3,14 @@
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationInfo, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from app.orgs.models import ApplicationStatus, OrgKind, Role
@@ -128,6 +135,28 @@ class ProviderVisibility(BaseModel):
 class ProviderVisibilityOut(ProviderVisibility):
     # Why the provider can't be published right now; empty when it can (BR-ORG-01, BR-RES-02).
     publish_blockers: list[str]
+
+
+# --- Provider staff (S5: ORG-ADMIN-03..05, BR-ORG-02) ---------------------------------------
+
+ProviderRole = Literal[Role.PROVIDER_ADMIN, Role.PROVIDER_OPERATOR]
+
+
+class StaffMember(BaseModel):
+    user_id: int
+    name: str
+    email: str
+    role: Role
+    since: datetime
+
+
+class StaffAdd(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    role: ProviderRole
+
+
+class StaffRoleChange(BaseModel):
+    role: ProviderRole
 
 
 class CounterUpdate(BaseModel):

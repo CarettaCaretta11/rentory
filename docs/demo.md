@@ -88,3 +88,31 @@ Center 2F), so reservations work right away.
   Use this only for local testing.
 - **No tunnel link in the logs:** the network may block Cloudflare (some campus networks do). Try a
   phone hotspot.
+
+## Free online demo (Render)
+
+For a link that works without any laptop, costs nothing, and **updates itself after every merge into
+`develop`**, the repo includes a Render Blueprint (`render.yaml`).
+
+What you get:
+- One free Render web service running everything in one container (`deploy/render/`): Caddy, the
+  backend, the background jobs and the demo inbox at `/mail/`, plus Render's free PostgreSQL.
+- An address like `https://rentory-demo.onrender.com`, with HTTPS.
+- Every push or merge to `develop` rebuilds and redeploys it automatically (about 5 to 10 minutes).
+
+Limits of the free plan, good to tell testers:
+- After 15 minutes without visitors it goes to sleep, and the next visit takes about a minute to load.
+- Uploaded photos are lost on every redeploy or restart (the database is kept).
+- The free database expires 30 days after it's created.
+
+**Set it up once:**
+1. Sign up at render.com with your GitHub account (Free plan).
+2. In the Render Dashboard: **New → Blueprint**, and give Render access to the `rentory` repository.
+3. Pick the repo. Render reads `render.yaml` and asks for two values:
+   - `SEED_PASSWORD`: the password of every demo account (admin@kaist.ac.kr, alice@kaist.ac.kr, ...)
+   - `MP_UI_AUTH`: the inbox login, written as `user:password` (e.g. `demo:something-long`)
+4. Click **Apply**. The first build takes about 10 minutes; the address is shown at the top of the
+   `rentory-demo` service.
+
+To start over with fresh demo data, delete the `rentory-db` database in Render and run the Blueprint
+again (or create a new free database and point the service to it).

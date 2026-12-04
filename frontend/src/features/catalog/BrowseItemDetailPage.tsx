@@ -4,6 +4,7 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { ApiError, api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { useActiveOrg, useSelectedProvider } from '../orgs'
+import { BookmarkButton } from '../orgs/BookmarksPage'
 import ReservationRequest from '../reservations/ReservationRequest'
 import {
   BrowseIcon,
@@ -99,6 +100,7 @@ function BrowseItemDetail({ providerId, itemId }: { providerId: number; itemId: 
                 <p className="muted">
                   {data.provider_name} · {data.category.name}
                 </p>
+                <BookmarkButton itemTypeId={data.id} />
               </header>
               <div className="browse-detail-grid">
                 <section className="card browse-detail-section" aria-label="Item photos">

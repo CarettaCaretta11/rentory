@@ -1574,3 +1574,38 @@ button {
   border-radius: 6px;
   background: #fff;
 }
+
+/* Bookmarks (S9) */
+.bookmarks-filter {
+  display: inline-block;
+  margin: 8px 0 12px;
+}
+.bookmarks-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-width: 720px;
+}
+.bookmark-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid #e5e5ea;
+  border-radius: 6px;
+  background: #fff;
+}
+.bookmark-photo img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.bookmark-text {
+  flex: 1;
+}
+.bookmark-toggle {
+  display: block;
+  margin-top: 8px;
+}

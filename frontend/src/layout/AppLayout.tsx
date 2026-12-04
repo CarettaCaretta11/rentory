@@ -50,6 +50,7 @@ function Shell({ me }: { me: Me }) {
             <NavLink to="/provider/policy">Lending policy</NavLink>
           )}
           <NavLink to="/reservations">My reservations</NavLink>
+          <NavLink to="/bookmarks">Bookmarks</NavLink>
           <NavLink to="/history">History</NavLink>
           <NavLink to="/orgs">Organizations</NavLink>
           <NavLink to="/operator">Operator</NavLink>

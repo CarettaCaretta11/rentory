@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -47,3 +49,27 @@ class ReauthIn(BaseModel):
     password: str = Field(max_length=1000)
     action: str = Field(min_length=1, max_length=50)
     target: str = Field(min_length=1, max_length=100)
+
+
+# Profile, password and sessions (D6). Rules and messages live in app/auth/service.py.
+
+
+class ProfileIn(BaseModel):
+    """Only these two fields can be edited (AUTH-USER-04): anything else sent is ignored."""
+
+    name: str | None = Field(default=None, max_length=200)
+    student_id: str | None = Field(default=None, max_length=200)
+
+
+class PasswordChangeIn(BaseModel):
+    new_password: str = Field(max_length=1000)
+
+
+class SessionOut(BaseModel):
+    """One of the user's own sessions. No IP address, location or token (AUTH-SESSION-06)."""
+
+    id: int
+    created_at: datetime
+    last_active_at: datetime
+    expires_at: datetime  # whichever comes first: the idle timeout or the 12 h limit
+    current: bool  # the session this request came from

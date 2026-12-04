@@ -2,12 +2,12 @@
 
 import hashlib
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from fastapi import HTTPException, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from zxcvbn import zxcvbn
@@ -529,3 +529,106 @@ def consume_reauth(db: Session, session: UserSession, action: str, target: str |
         raise HTTPException(status.HTTP_403_FORBIDDEN, "reauth_required")
     grant.used_at = now
     db.flush()
+
+
+# --- Profile, password change and session list (D6) ----------------------------------------
+
+REAUTH_PASSWORD_CHANGE = "auth.password.change"  # re-auth action; target = the user id
+REAUTH_SESSION_REVOKE = "auth.session.revoke"  # re-auth action; target = the session id
+
+
+def update_profile(db: Session, user: User, *, name: str | None, student_id: str | None) -> User:
+    """Change the name and/or student ID with the signup rules (AUTH-USER-12, BR-ACCOUNT-01).
+
+    A field left out (None) is not changed. Email, roles and state can never be changed here
+    (AUTH-USER-04). Commits.
+    """
+    if name is not None:
+        user.name = clean_name(name)
+    if student_id is not None:
+        user.student_id = clean_student_id(student_id)
+    db.commit()
+    return user
+
+
+def change_password(db: Session, session: UserSession, new_password: str) -> None:
+    """Change the session owner's password (AUTH-USER-12). Commits.
+
+    Order matters. The strength check comes first and needs no re-auth, because it reveals
+    nothing. Re-auth comes before the "must differ from the current one" check, because that
+    check would otherwise let anyone holding a session test guesses of the current password.
+    If that check fails the grant is rolled back, so the user can fix the field and retry.
+    """
+    user = db.get(User, session.user_id)
+    try:
+        validate_password(new_password, email=user.email, name=user.name)
+    except FieldError as e:
+        raise FieldError("new_password", e.message) from None
+    consume_reauth(db, session, REAUTH_PASSWORD_CHANGE, user.id)
+    if verify_password(user.password_hash, new_password):
+        db.rollback()  # un-spend the re-auth grant: the user may correct the field and retry
+        raise FieldError("new_password", "The new password must be different from the current one.")
+
+    now = utcnow()
+    user.password_hash = hash_password(new_password)
+    # Every OTHER session ends; the one that made the change stays (docs/tasks/dat.md, D6).
+    db.execute(
+        update(UserSession)
+        .where(
+            UserSession.user_id == user.id,
+            UserSession.id != session.id,
+            UserSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+    queue_email(  # AUTH-NOTICE-03; never put a password or a link that logs in into it
+        db,
+        to_email=user.email,
+        subject="[Rentory] Your password was changed",
+        body=(
+            "The password of your Rentory account was just changed, and every other device "
+            "was logged out.\n\n"
+            "If this was you, you don't need to do anything. If it wasn't, someone else has "
+            "access to your account: tell the Rentory team right away.\n"
+        ),
+    )
+    db.commit()
+
+
+def session_deadline(sess: UserSession) -> datetime:
+    """When the session ends if it is not used again: idle timeout or absolute limit."""
+    idle_deadline = sess.last_active_at + timedelta(minutes=settings.session_idle_minutes)
+    return min(sess.expires_at, idle_deadline)
+
+
+def list_sessions(db: Session, user_id: int) -> list[UserSession]:
+    """The user's live sessions, most recently active first (AUTH-SESSION-06)."""
+    now = utcnow()
+    rows = db.scalars(
+        select(UserSession)
+        .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+        .order_by(UserSession.last_active_at.desc(), UserSession.id.desc())
+    ).all()
+    return [s for s in rows if now < session_deadline(s)]
+
+
+def revoke_own_session(db: Session, current: UserSession, session_id: int) -> bool:
+    """Revoke one of the user's own sessions. Returns True if it was the current one. Commits.
+
+    Unknown, already ended and other people's sessions all get the same 404. Ending another
+    session needs re-auth (AUTH-SESSION-06, SEC-POLICY-14); ending the current one is a plain
+    logout and does not (AUTH-SESSION-07).
+    """
+    target = db.get(UserSession, session_id)
+    if (
+        target is None
+        or target.user_id != current.user_id
+        or target.revoked_at is not None
+        or utcnow() >= session_deadline(target)
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
+    if target.id != current.id:
+        consume_reauth(db, current, REAUTH_SESSION_REVOKE, target.id)
+    target.revoked_at = utcnow()
+    db.commit()
+    return target.id == current.id

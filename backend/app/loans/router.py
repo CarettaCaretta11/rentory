@@ -13,26 +13,28 @@ from fastapi import (
     UploadFile,
     status,
 )
-from pydantic import TypeAdapter, ValidationError
+from pydantic import AwareDatetime, TypeAdapter, ValidationError
 from sqlalchemy import select
 
 from app.core import storage
 from app.core.db import DbSession
 from app.core.time import utcnow
 from app.loans import returns, service
-from app.loans.models import ReturnPhoto
+from app.loans.models import InspectionPhoto, ReturnPhoto
 from app.loans.schemas import (
     CancelReturnIn,
+    CollectIn,
     PickupIn,
     PickupView,
     RejectIn,
+    RejectReturnIn,
     ReservationForOperator,
     ReturnView,
 )
 from app.loans.state import TransactionStatus
 from app.orgs.deps import require_org_role, require_provider_role
 from app.orgs.models import CAN_BORROW, Membership
-from app.reservations.models import Reservation
+from app.reservations.models import InspectionResult, Reservation
 
 router = APIRouter(tags=["loans"])
 
@@ -101,15 +103,15 @@ def pickup(
     return service.pickup_view(db, r, now)
 
 
-def _photo_url(org_id: int, reservation_id: int) -> str:
-    return f"/api/v1/orgs/{org_id}/reservations/{reservation_id}/return-photos"
+def _borrower_url(org_id: int, reservation_id: int) -> str:
+    return f"/api/v1/orgs/{org_id}/reservations/{reservation_id}"
 
 
 @router.get("/orgs/{org_id}/reservations/{reservation_id}/return")
 def return_page(org_id: int, reservation_id: int, m: Borrower, db: DbSession) -> ReturnView:
     """The borrower's return screen: handed-over units and their return requests."""
     r = returns.get_for_borrower(db, org_id, reservation_id)
-    return returns.return_view(db, r, _photo_url(org_id, reservation_id))
+    return returns.return_view(db, r, _borrower_url(org_id, reservation_id))
 
 
 @router.post("/orgs/{org_id}/reservations/{reservation_id}/return-requests", status_code=201)
@@ -136,7 +138,7 @@ def request_return(
     # If the commit fails the photos stay on disk: an orphan file is harmless, a saved request
     # without its photos is not.
     db.commit()
-    return returns.return_view(db, r, _photo_url(org_id, reservation_id))
+    return returns.return_view(db, r, _borrower_url(org_id, reservation_id))
 
 
 @router.post("/orgs/{org_id}/reservations/{reservation_id}/return-requests/{request_id}/cancel")
@@ -151,10 +153,10 @@ def cancel_return(
     r = returns.get_for_borrower(db, org_id, reservation_id)
     returns.cancel(db, r, m.user_id, request_id, body.asset_ids, utcnow())
     db.commit()
-    return returns.return_view(db, r, _photo_url(org_id, reservation_id))
+    return returns.return_view(db, r, _borrower_url(org_id, reservation_id))
 
 
-def _photo_response(photo: ReturnPhoto) -> Response:
+def _photo_response(photo: ReturnPhoto | InspectionPhoto) -> Response:
     try:
         with storage.open(photo.file_ref) as f:
             # ponytail: whole file in memory (max 16 MiB); stream it like catalog photos if needed
@@ -179,3 +181,94 @@ def operator_return_photo(
 ) -> Response:
     scope = Reservation.provider_id == provider_id
     return _photo_response(returns.find_photo(db, reservation_id, photo_id, scope))
+
+
+@router.get("/orgs/{org_id}/reservations/{reservation_id}/inspection-photos/{photo_id}")
+def borrower_inspection_photo(
+    org_id: int, reservation_id: int, photo_id: int, m: Borrower, db: DbSession
+) -> Response:
+    scope = Reservation.borrower_org_id == org_id
+    return _photo_response(returns.find_inspection_photo(db, reservation_id, photo_id, scope))
+
+
+# --- M5: collection and inspection (operators) ---------------------------------------------
+
+
+def _operator_url(provider_id: int, reservation_id: int) -> str:
+    return f"/api/v1/providers/{provider_id}/reservations/{reservation_id}"
+
+
+@router.get("/providers/{provider_id}/reservations/{reservation_id}/return")
+def operator_return_page(
+    provider_id: int, reservation_id: int, op: Operator, db: DbSession
+) -> ReturnView:
+    """The counter's return screen: units, online requests with photos, who may hand back."""
+    r = service.get_for_provider(db, provider_id, reservation_id)
+    return returns.operator_view(db, r, _operator_url(provider_id, reservation_id))
+
+
+@router.post("/providers/{provider_id}/reservations/{reservation_id}/collect")
+def collect(
+    provider_id: int, reservation_id: int, body: CollectIn, op: Operator, db: DbSession
+) -> ReturnView:
+    r = service.get_for_provider(db, provider_id, reservation_id)
+    returns.collect(
+        db,
+        r,
+        op.user_id,
+        body.asset_ids,
+        body.collected_at,
+        body.returned_by_id,
+        body.comment,
+        utcnow(),
+    )
+    db.commit()
+    return returns.operator_view(db, r, _operator_url(provider_id, reservation_id))
+
+
+@router.post("/providers/{provider_id}/reservations/{reservation_id}/assets/{asset_id}/inspect")
+def inspect(
+    provider_id: int,
+    reservation_id: int,
+    asset_id: int,
+    op: Operator,
+    db: DbSession,
+    result: Annotated[InspectionResult, Form(description="normal or damaged")],
+    reason: Annotated[str, Form(max_length=1000, description="required if damaged")] = "",
+    inspected_at: Annotated[AwareDatetime | None, Form()] = None,
+    comment: Annotated[str, Form(max_length=1000)] = "",
+    photos: Annotated[list[UploadFile] | None, File()] = None,
+) -> ReturnView:
+    """Multipart. Damage photos (1-5) are required unless the unit came back through an online
+    request with photos."""
+    r = service.get_for_provider(db, provider_id, reservation_id)
+    files = [p.file for p in photos or []]
+    now = utcnow()
+    returns.inspect(db, r, op.user_id, asset_id, result, reason, inspected_at, comment, files, now)
+    db.commit()  # if it fails the photos stay on disk, like request_return()
+    return returns.operator_view(db, r, _operator_url(provider_id, reservation_id))
+
+
+@router.post(
+    "/providers/{provider_id}/reservations/{reservation_id}/return-requests/{request_id}/reject"
+)
+def reject_return(
+    provider_id: int,
+    reservation_id: int,
+    request_id: int,
+    body: RejectReturnIn,
+    op: Operator,
+    db: DbSession,
+) -> ReturnView:
+    r = service.get_for_provider(db, provider_id, reservation_id)
+    returns.reject_request(db, r, op.user_id, request_id, body.reason, utcnow())
+    db.commit()
+    return returns.operator_view(db, r, _operator_url(provider_id, reservation_id))
+
+
+@router.get("/providers/{provider_id}/reservations/{reservation_id}/inspection-photos/{photo_id}")
+def operator_inspection_photo(
+    provider_id: int, reservation_id: int, photo_id: int, op: Operator, db: DbSession
+) -> Response:
+    scope = Reservation.provider_id == provider_id
+    return _photo_response(returns.find_inspection_photo(db, reservation_id, photo_id, scope))

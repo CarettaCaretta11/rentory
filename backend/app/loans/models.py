@@ -1,5 +1,5 @@
-"""Loan history (one row per action, M8 shows them in order) and online return requests (M4).
-Owner: Minh.
+"""Loan history (one row per action, M8 shows them in order), online return requests (M4) and
+inspection photos (M5). Owner: Minh.
 
 Operator comments and reasons (reject, cancel, ...) live here instead of as columns on the shared
 Reservation/ReservationAsset tables (agreed with Lull in issue #1). Write rows with
@@ -23,6 +23,9 @@ class LoanEventKind(StrEnum):
     PICKED_UP = "picked_up"
     RETURN_REQUESTED = "return_requested"
     RETURN_CANCELLED = "return_cancelled"
+    RETURN_REJECTED = "return_rejected"
+    COLLECTED = "collected"
+    INSPECTED = "inspected"
 
 
 class LoanEvent(Base):
@@ -41,6 +44,8 @@ class LoanEvent(Base):
 
 class ReturnOutcome(StrEnum):
     CANCELLED = "cancelled"  # by the requester, before collection
+    REJECTED = "rejected"  # by an operator who couldn't confirm the collection (M5)
+    COLLECTED = "collected"
 
 
 class ReturnRequest(Base):
@@ -54,6 +59,7 @@ class ReturnRequest(Base):
     )
     requester_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     description: Mapped[str | None] = mapped_column(String(1000))  # BR-LOAN-03
+    rejection_reason: Mapped[str | None] = mapped_column(String(1000))  # RETURN-INSPECT-04
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -93,3 +99,16 @@ class ReturnPhoto(Base):
     )
     file_ref: Mapped[str] = mapped_column(String(255), unique=True)
     asset_ids: Mapped[list[int]] = mapped_column(JSON)  # at most 5 photos, so no link table
+
+
+class InspectionPhoto(Base):
+    """Evidence an operator added when inspecting one returned asset (M5, BR-RETURN-01)."""
+
+    __tablename__ = "inspection_photos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reservation_id: Mapped[int] = mapped_column(
+        ForeignKey("reservations.id", ondelete="CASCADE"), index=True
+    )
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="RESTRICT"))
+    file_ref: Mapped[str] = mapped_column(String(255), unique=True)

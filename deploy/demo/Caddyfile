@@ -1,0 +1,28 @@
+# Web server for the demo stack (docker-compose.demo.yml).
+# One address for everything, so the session cookie and CSRF header work exactly like in dev.
+:80 {
+	encode gzip
+
+	# API: forwarded unchanged (the backend serves /api/v1/...)
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# Demo email inbox (Mailpit asks for its own password)
+	handle /mail* {
+		reverse_proxy mailpit:8025
+	}
+
+	# The React app: real files first, otherwise index.html so page links like /reservations/12 work
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+}

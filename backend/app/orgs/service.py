@@ -9,24 +9,51 @@ from app.core.time import utcnow
 from app.notifications.service import notify
 from app.orgs.models import (
     ApplicationStatus,
+    LendingPolicyVersion,
     Membership,
     Organization,
     OrgApplication,
     OrgKind,
     OrgStatus,
+    ProviderCounter,
     Role,
 )
-from app.orgs.schemas import ApplicationIn, LendingPolicy
+from app.orgs.schemas import (
+    ApplicationIn,
+    Counter,
+    CounterUpdate,
+    LendingPolicy,
+    LendingPolicyConflictDetail,
+    LendingPolicySettings,
+    LendingPolicyUpdate,
+    LendingPolicyVersionOut,
+)
 
 DEFAULT_POLICY_VERSION = 0
+POLICY_FIELDS = tuple(LendingPolicySettings.model_fields)
+
+
+def _latest_policy_row(db: Session, provider_id: int) -> LendingPolicyVersion | None:
+    return db.scalar(
+        select(LendingPolicyVersion)
+        .where(LendingPolicyVersion.provider_id == provider_id)
+        .order_by(LendingPolicyVersion.version.desc())
+        .options(selectinload(LendingPolicyVersion.created_by))
+        .limit(1)
+    )
+
+
+def _policy_values(row: LendingPolicyVersion) -> dict[str, object]:
+    return {f: getattr(row, f) for f in POLICY_FIELDS}
 
 
 def get_lending_policy(db: Session, provider_id: int) -> LendingPolicy:
     """The provider's current lending policy (BR-RES-08). Contract: signature and return type are
     final; Lull snapshots the result into each new reservation.
 
-    For now every provider gets the BR-RES-08 defaults (version 0, no counter configured). S4
-    replaces the body with the latest saved version, keeping this signature.
+    Returns the latest saved version, or the BR-RES-08 defaults as version 0 if the Provider
+    Admin never saved one, plus the current counter (None until a Provider Admin sets one).
+    `closure_dates` is not stored yet and is always empty.
 
     Raises LookupError if `provider_id` is not a provider organization; callers map it to 404.
     Status (active/public) is NOT checked here: existing transactions of a non-public or
@@ -35,7 +62,101 @@ def get_lending_policy(db: Session, provider_id: int) -> LendingPolicy:
     org = db.get(Organization, provider_id)
     if org is None or org.kind != OrgKind.PROVIDER:
         raise LookupError(f"No provider organization with id {provider_id}")
-    return LendingPolicy(provider_id=provider_id, version=DEFAULT_POLICY_VERSION)
+    row = _latest_policy_row(db, provider_id)
+    counter = get_counter(db, provider_id)
+    if row is None:
+        return LendingPolicy(
+            provider_id=provider_id, version=DEFAULT_POLICY_VERSION, counter=counter
+        )
+    return LendingPolicy(
+        provider_id=provider_id, version=row.version, counter=counter, **_policy_values(row)
+    )
+
+
+def get_counter(db: Session, provider_id: int) -> Counter | None:
+    row = db.scalar(
+        select(ProviderCounter)
+        .where(ProviderCounter.provider_id == provider_id)
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        return None
+    return Counter(place_name=row.place_name, location_guidance=row.location_guidance)
+
+
+def save_counter(db: Session, provider_id: int, admin: User, data: CounterUpdate) -> Counter:
+    """Set the provider's counter. Does not commit. Locks the provider row first, as reservation
+    intake expects of policy writers.
+    """
+    db.execute(select(Organization.id).where(Organization.id == provider_id).with_for_update())
+    row = db.get(ProviderCounter, provider_id) or ProviderCounter(provider_id=provider_id)
+    row.place_name = data.place_name
+    row.location_guidance = data.location_guidance
+    row.updated_by_id = admin.id
+    db.add(row)
+    db.flush()
+    return Counter(place_name=row.place_name, location_guidance=row.location_guidance)
+
+
+def _default_version_out() -> LendingPolicyVersionOut:
+    defaults = LendingPolicy(provider_id=0, version=DEFAULT_POLICY_VERSION)
+    return LendingPolicyVersionOut(
+        **defaults.model_dump(include={*POLICY_FIELDS, "version"}), saved_at=None, saved_by=None
+    )
+
+
+def _version_out(row: LendingPolicyVersion) -> LendingPolicyVersionOut:
+    return LendingPolicyVersionOut(
+        **_policy_values(row),
+        version=row.version,
+        saved_at=row.created_at,
+        saved_by=row.created_by.name if row.created_by else None,
+    )
+
+
+def current_lending_policy(db: Session, provider_id: int) -> LendingPolicyVersionOut:
+    row = _latest_policy_row(db, provider_id)
+    return _version_out(row) if row else _default_version_out()
+
+
+def lending_policy_history(db: Session, provider_id: int) -> list[LendingPolicyVersionOut]:
+    """Every saved version, newest first, then the built-in defaults (RES-POLICY-08)."""
+    rows = db.scalars(
+        select(LendingPolicyVersion)
+        .where(LendingPolicyVersion.provider_id == provider_id)
+        .order_by(LendingPolicyVersion.version.desc())
+        .options(selectinload(LendingPolicyVersion.created_by))
+    )
+    return [*map(_version_out, rows), _default_version_out()]
+
+
+def save_lending_policy(
+    db: Session, provider_id: int, admin: User, data: LendingPolicyUpdate
+) -> LendingPolicyVersionOut:
+    """Store `data` as the next version. Applies to reservations submitted from now on; existing
+    ones keep their snapshot (BR-RES-08). Does not commit.
+
+    Unchanged values return the current version without a new one, so a retried save is
+    harmless. Otherwise a save based on an outdated version is refused with 409 and the current
+    values, instead of silently overwriting a colleague's change.
+    """
+    db.execute(select(Organization.id).where(Organization.id == provider_id).with_for_update())
+    current = current_lending_policy(db, provider_id)
+    values = data.model_dump(include=set(POLICY_FIELDS))
+    if values == current.model_dump(include=set(POLICY_FIELDS)):
+        return current
+    if data.base_version != current.version:
+        conflict = LendingPolicyConflictDetail(
+            message=f"Another admin saved version {current.version} while you were editing.",
+            current=current,
+        )
+        raise HTTPException(status.HTTP_409_CONFLICT, conflict.model_dump(mode="json"))
+    row = LendingPolicyVersion(
+        provider_id=provider_id, version=current.version + 1, created_by=admin, **values
+    )
+    db.add(row)
+    db.flush()
+    return _version_out(row)
 
 
 def create_personal_org(db: Session, user: User) -> Organization:

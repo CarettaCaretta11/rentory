@@ -7,6 +7,7 @@ import {
   OrgScopeProvider,
   ProviderSelector,
   useActiveOrg,
+  useConfirmLeave,
 } from '../features/orgs'
 
 /**
@@ -35,6 +36,7 @@ function Shell({ me }: { me: Me }) {
   const logout = useLogout()
   const navigate = useNavigate()
   const { activeOrg, providerMemberships } = useActiveOrg()
+  const confirmLeave = useConfirmLeave()
 
   return (
     <div className="app">
@@ -43,6 +45,9 @@ function Shell({ me }: { me: Me }) {
         <nav>
           <NavLink to="/providers">Providers</NavLink>
           {providerMemberships.length > 0 && <NavLink to="/catalog/manage">Manage catalog</NavLink>}
+          {providerMemberships.length > 0 && (
+            <NavLink to="/provider/policy">Lending policy</NavLink>
+          )}
           <NavLink to="/reservations">My reservations</NavLink>
           <NavLink to="/history">History</NavLink>
           <NavLink to="/orgs">Organizations</NavLink>
@@ -58,7 +63,10 @@ function Shell({ me }: { me: Me }) {
           {me.name}
           <button
             className="link"
-            onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login') })}
+            onClick={async () => {
+              if (!(await confirmLeave())) return
+              logout.mutate(undefined, { onSettled: () => navigate('/login') })
+            }}
           >
             Log out
           </button>

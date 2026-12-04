@@ -79,6 +79,8 @@ class Reservation(Base):
     item_name_snapshot: Mapped[str] = mapped_column(String(100))
     counter_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON)
     idempotency_key: Mapped[str] = mapped_column(String(128))
+    # Written once at intake. Legacy reservations do not have a replayable receipt.
+    creation_receipt: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Set when handover completes, including a permitted partial handover.
     picked_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

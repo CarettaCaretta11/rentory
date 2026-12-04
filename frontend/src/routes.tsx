@@ -8,8 +8,10 @@ import ProvidersPage from './features/catalog/ProvidersPage'
 import ProviderDetailPage from './features/catalog/ProviderDetailPage'
 import ItemTypeManagementPage from './features/catalog/ItemTypeManagementPage'
 import MyReservationsPage from './features/reservations/MyReservationsPage'
+import BorrowerReservationDetailPage from './features/reservations/BorrowerReservationDetailPage'
 import OrgsPage from './features/orgs/OrgsPage'
 import AdminPage from './features/orgs/AdminPage'
+import LendingPolicyPage from './features/orgs/LendingPolicyPage'
 import OperatorPage from './features/loans/OperatorPage'
 import HistoryPage from './features/loans/HistoryPage'
 import OperatorReservationPage from './features/loans/OperatorReservationPage'
@@ -33,9 +35,11 @@ export const router = createBrowserRouter([
       { path: 'providers/:providerId', element: <ProviderDetailPage /> },
       { path: 'providers/:providerId/items/:itemId', element: <BrowseItemDetailPage /> },
       { path: 'catalog/manage', element: <ItemTypeManagementPage /> },
+      { path: 'provider/policy', element: <LendingPolicyPage /> },
       { path: 'reservations', element: <MyReservationsPage /> },
       { path: 'reservations/:reservationId/return', element: <ReturnRequestPage /> },
       { path: 'history', element: <HistoryPage /> },
+      { path: 'reservations/:reservationRef', element: <BorrowerReservationDetailPage /> },
       { path: 'orgs', element: <OrgsPage /> },
       { path: 'admin', element: <AdminPage /> },
       { path: 'operator', element: <OperatorPage /> },

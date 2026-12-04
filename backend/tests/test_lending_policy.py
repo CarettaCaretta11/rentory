@@ -1,11 +1,17 @@
-"""get_lending_policy() contract (BR-RES-08). Defaults-only until S4 lands."""
+"""get_lending_policy() contract (BR-RES-08)."""
 
 from datetime import date, time, timedelta
 
 import pytest
 
-from app.orgs.models import Organization, OrgKind, OrgStatus
-from app.orgs.schemas import LendingPolicy
+from app.orgs.models import (
+    LendingPolicyVersion,
+    Organization,
+    OrgKind,
+    OrgStatus,
+    ProviderCounter,
+)
+from app.orgs.schemas import Counter, LendingPolicy
 from app.orgs.service import get_lending_policy
 
 
@@ -60,10 +66,36 @@ def _org(db, kind: OrgKind, status: OrgStatus = OrgStatus.ACTIVE) -> Organizatio
     return org
 
 
-def test_get_lending_policy_returns_defaults_for_provider(db):
+def test_get_lending_policy_returns_defaults_until_a_version_is_saved(db):
     provider = _org(db, OrgKind.PROVIDER)
     p = get_lending_policy(db, provider.id)
     assert p == LendingPolicy(provider_id=provider.id, version=0)
+
+
+def test_get_lending_policy_returns_latest_saved_version(db):
+    provider = _org(db, OrgKind.PROVIDER)
+    defaults = LendingPolicy(provider_id=provider.id, version=0).model_dump(
+        exclude={"provider_id", "version", "closure_dates", "counter"}
+    )
+    for version, max_period in [(1, 60), (2, 90)]:
+        db.add(
+            LendingPolicyVersion(
+                provider_id=provider.id,
+                version=version,
+                **{**defaults, "max_period_minutes": max_period},
+            )
+        )
+    db.flush()
+    p = get_lending_policy(db, provider.id)
+    assert (p.version, p.max_period) == (2, timedelta(minutes=90))
+
+
+def test_get_lending_policy_includes_current_counter(db):
+    provider = _org(db, OrgKind.PROVIDER)
+    db.add(ProviderCounter(provider_id=provider.id, place_name="Office", location_guidance="2F"))
+    db.flush()
+    p = get_lending_policy(db, provider.id)
+    assert p.counter == Counter(place_name="Office", location_guidance="2F")
 
 
 def test_get_lending_policy_still_works_for_terminated_provider(db):

@@ -13,10 +13,10 @@ login. Same `event_key` for the same user -> second call is a no-op (no duplicat
 """
 
 import smtplib
-from datetime import timedelta
+from datetime import datetime, timedelta
 from email.message import EmailMessage
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
@@ -61,6 +61,36 @@ def notify(
             body=f"You have a new notification on Rentory.\n\n{title}\n\nOpen it here: {url}\n",
         )
     return n
+
+
+def list_for_user(db: Session, user_id: int, *, limit: int, offset: int = 0) -> list[Notification]:
+    """Newest first; `id` breaks ties between notifications created in the same transaction."""
+    return list(
+        db.scalars(
+            select(Notification)
+            .where(Notification.user_id == user_id)
+            .order_by(Notification.created_at.desc(), Notification.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    )
+
+
+def count_unread(db: Session, user_id: int) -> int:
+    return db.scalar(
+        select(func.count())
+        .select_from(Notification)
+        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
+    )
+
+
+def mark_all_read(db: Session, user_id: int, now: datetime) -> None:
+    """Does not commit."""
+    db.execute(
+        update(Notification)
+        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
+        .values(read_at=now)
+    )
 
 
 def queue_email(db: Session, *, to_email: str, subject: str, body: str) -> EmailOutbox:

@@ -62,6 +62,7 @@ class PickupView(BaseModel):
     """What the operator sees at the counter (LOAN-PICKUP-01)."""
 
     reservation: ReservationForOperator
+    borrower_name: str | None
     window_error: str | None  # why it can't be handed over right now; None = go ahead
     units: list[UnitOut]  # assigned units, or the handed-over ones after pickup
     swap_candidates: list[UnitOut]

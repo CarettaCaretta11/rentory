@@ -22,7 +22,7 @@ from app.loans.schemas import (
 )
 from app.loans.state import AssetProgress, TransactionStatus, can_transition
 from app.notifications.service import notify
-from app.orgs.models import CAN_BORROW, Membership
+from app.orgs.models import CAN_BORROW, Membership, Organization
 from app.orgs.schemas import LendingPolicy
 from app.orgs.service import get_lending_policy
 from app.reservations.models import Reservation, ReservationAsset
@@ -251,6 +251,9 @@ def pickup_view(db: Session, r: Reservation, now: datetime) -> PickupView:
     problems = unit_problems(db, r, set(held), now) if open_ else {}
     return PickupView(
         reservation=ReservationForOperator.model_validate(r),
+        borrower_name=db.scalar(
+            select(Organization.name).where(Organization.id == r.borrower_org_id)
+        ),
         window_error=_window_error(db, r, now),
         units=sorted(
             (UnitOut(asset_id=i, asset_number=numbers[i], problem=problems.get(i)) for i in held),

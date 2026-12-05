@@ -210,7 +210,9 @@ def impact_tasks(db: Session, provider_id: int, now: datetime) -> list[ImpactTas
             reservation_number=r.number,
             item_name=r.item_name_snapshot,
             quantity=r.quantity,
+            status=r.status,
             start_at=r.start_at,
+            end_at=r.end_at,
             pickup_deadline=r.pickup_deadline,
             warning=impacts[r.id].warning,
         )

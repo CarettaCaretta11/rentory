@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.loans.state import TransactionStatus
 
@@ -30,7 +30,9 @@ class ImpactTask(BaseModel):
     reservation_number: str
     item_name: str
     quantity: int
+    status: TransactionStatus
     start_at: datetime
+    end_at: datetime
     pickup_deadline: datetime
     warning: ImpactWarning
 
@@ -68,5 +70,12 @@ class ReassignIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     replacement_asset_ids: Annotated[
-        list[Annotated[int, Field(gt=0, le=2147483647)]], Field(min_length=1)
+        list[Annotated[int, Field(strict=True, gt=0, le=2147483647)]], Field(min_length=1)
     ]
+
+    @field_validator("replacement_asset_ids")
+    @classmethod
+    def distinct_assets(cls, asset_ids: list[int]) -> list[int]:
+        if len(set(asset_ids)) != len(asset_ids):
+            raise ValueError("Select distinct replacement units.")
+        return asset_ids

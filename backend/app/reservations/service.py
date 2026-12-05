@@ -20,6 +20,26 @@ def assignment_interval(start: datetime, scheduled_end: datetime) -> tuple[datet
     return start, scheduled_end + RELENDING_BUFFER
 
 
+def hold_asset(
+    db: Session, reservation: Reservation, asset_id: int, *, state: AssetProgress | None = None
+) -> None:
+    """Insert or reopen a previously released, never handed-over reservation unit.
+
+    The caller owns the reservation and asset locks. Prior releases remain in loan history.
+    """
+    row = db.get(ReservationAsset, (reservation.id, asset_id), populate_existing=True)
+    if row is None:
+        row = ReservationAsset(reservation_id=reservation.id, asset_id=asset_id)
+        db.add(row)
+    elif row.released_at is None or row.asset_state is not None:
+        raise ValueError("Only a released pre-pickup hold can be reused")
+    row.blocked_from, row.blocked_until = assignment_interval(
+        reservation.start_at, reservation.end_at
+    )
+    row.released_at = None
+    row.asset_state = state
+
+
 def intervals_overlap(a: tuple[datetime, datetime], b: tuple[datetime, datetime]) -> bool:
     """Half-open overlap: [a0, a1) and [b0, b1) touch-but-don't-overlap when a1 == b0."""
     return a[0] < b[1] and b[0] < a[1]

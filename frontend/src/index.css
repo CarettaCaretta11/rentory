@@ -1247,6 +1247,10 @@ button {
 .policy-field select {
   width: 8rem;
 }
+.policy-field-wide select {
+  width: 18rem;
+  max-width: 100%;
+}
 .policy-hint,
 .policy-error {
   margin: 0;

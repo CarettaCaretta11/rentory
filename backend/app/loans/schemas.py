@@ -14,6 +14,7 @@ from pydantic import (
 
 from app.loans.models import CorrectionField, ExtensionStatus, ReturnOutcome
 from app.loans.state import AssetProgress, TransactionStatus
+from app.reservations.impact_schemas import ImpactTask
 from app.reservations.models import InspectionResult
 
 Comment = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
@@ -148,6 +149,7 @@ class TaskOut(BaseModel):
 
 
 class OperatorTasks(BaseModel):
+    impacts: list[ImpactTask]
     reviews: list[TaskOut]  # pending approval, earliest deadline first
     pickups: list[TaskOut]  # confirmed, starting today (KST), window still open
     online_returns: list[TaskOut]  # online return requests waiting for collection

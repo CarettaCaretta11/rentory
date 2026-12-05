@@ -37,7 +37,7 @@ from app.loans.schemas import (
     ReturnView,
 )
 from app.orgs.deps import require_org_role, require_provider_role
-from app.orgs.models import CAN_BORROW, Membership
+from app.orgs.models import CAN_BORROW, Membership, Role
 from app.reservations.models import InspectionResult, Reservation
 
 router = APIRouter(tags=["loans"])
@@ -85,6 +85,34 @@ def borrower_history_detail(
 ) -> HistoryDetail:
     r = returns.get_for_borrower(db, org_id, reservation_id)
     return history.detail(db, r, _borrower_url(org_id, reservation_id))
+
+
+# M12, LOAN-HISTORY-06: the history list as a file, same filters, `page` ignored. Operators, and
+# Owners and Admins of the borrower (BR-LOAN-03; a personal org's owner is the person themselves).
+Exporter = Annotated[Membership, Depends(require_org_role(Role.OWNER, Role.ADMIN))]
+_CSV = {
+    "response_class": Response,
+    "responses": {200: {"content": {"text/csv": {}}}},
+}
+
+
+def _csv(text: str) -> Response:
+    disposition = 'attachment; filename="history.csv"'
+    return Response(text, media_type="text/csv", headers={"Content-Disposition": disposition})
+
+
+@router.get("/providers/{provider_id}/history.csv", **_CSV)
+def operator_history_csv(
+    provider_id: int, op: Operator, db: DbSession, f: Annotated[HistoryFilter, Query()]
+) -> Response:
+    return _csv(history.export_csv(db, f, utcnow(), provider_id=provider_id))
+
+
+@router.get("/orgs/{org_id}/history.csv", **_CSV)
+def borrower_history_csv(
+    org_id: int, m: Exporter, db: DbSession, f: Annotated[HistoryFilter, Query()]
+) -> Response:
+    return _csv(history.export_csv(db, f, utcnow(), borrower_org_id=org_id))
 
 
 @router.post(

@@ -31,6 +31,7 @@ class LoanEventKind(StrEnum):
     EXTENSION_REJECTED = "extension_rejected"  # comment: the reason
     EXTENSION_CANCELLED = "extension_cancelled"
     EXTENSION_EXPIRED = "extension_expired"  # by the M7 job at the deadline, no actor
+    PERSON_IN_CHARGE_CHANGED = "person_in_charge_changed"  # comment: old -> new (S3)
 
 
 class LoanEvent(Base):

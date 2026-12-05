@@ -73,7 +73,8 @@ export default function LoginPage() {
         </button>
       </form>
       <p>
-        New to Rentory? <Link to="/signup">Sign up</Link>
+        New to Rentory? <Link to="/signup">Sign up</Link> ·{' '}
+        <Link to="/forgot-password">Forgot your password?</Link>
       </p>
       {import.meta.env.DEV && <DevLoginPicker />}
     </div>

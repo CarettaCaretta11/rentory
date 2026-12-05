@@ -15,6 +15,7 @@ from zxcvbn import zxcvbn
 from app.auth.models import (
     AccountState,
     AuthFailure,
+    PasswordReset,
     ReauthGrant,
     SignupCode,
     SignupTicket,
@@ -632,3 +633,112 @@ def revoke_own_session(db: Session, current: UserSession, session_id: int) -> bo
     target.revoked_at = utcnow()
     db.commit()
     return target.id == current.id
+
+
+# --- Password reset (D8: AUTH-USER-13, SEC-POLICY-05/06) -----------------------------------
+
+RESET_TTL = timedelta(minutes=10)  # SEC-POLICY-05
+RESET_ELIGIBLE = (AccountState.ACTIVE, AccountState.WITHDRAWAL_PENDING)  # AUTH-USER-13
+
+
+def request_password_reset(db: Session, raw_email: str) -> None:
+    """Email a one-time reset link if the address has an eligible account. Commits.
+
+    The caller always answers the same way: unknown addresses and accounts that cannot be
+    reset get no email, but are rate limited exactly like real ones, so neither the answer
+    nor the limit shows whether an address is registered.
+    """
+    email = normalize_email(raw_email)
+    if len(email) > 254 or not is_allowed_email(email):
+        raise FieldError("email", "Use your KAIST email address (@kaist.ac.kr).")
+    now = utcnow()
+    recent = db.scalars(
+        select(PasswordReset)
+        .where(PasswordReset.email == email, PasswordReset.created_at > now - ISSUE_WINDOW)
+        .order_by(PasswordReset.id.desc())
+    ).all()
+    too_soon = bool(recent) and recent[0].created_at > now - ISSUE_INTERVAL
+    if too_soon or len(recent) >= ISSUE_MAX_PER_WINDOW:  # SEC-POLICY-06, same limits as signup
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Please wait before requesting another link."
+        )
+    for old in recent:  # reissuing invalidates the existing proof (SEC-POLICY-06)
+        if old.used_at is None and old.invalidated_at is None:
+            old.invalidated_at = now
+
+    user = db.scalar(select(User).where(User.email == email))
+    eligible = user is not None and user.account_state in RESET_ELIGIBLE
+    token = secrets.token_urlsafe(32)
+    link = f"{settings.frontend_url}/reset-password?token={token}"
+    db.add(
+        PasswordReset(
+            email=email,
+            user_id=user.id if eligible else None,
+            token_hash=_hash_token(token),
+            created_at=now,
+            expires_at=now + RESET_TTL,
+        )
+    )
+    if eligible:
+        queue_email(  # AUTH-NOTICE-02: service, purpose, link and expiry; no other secret
+            db,
+            to_email=email,
+            subject="[Rentory] Reset your password",
+            body=(
+                "Someone asked to reset the password of your Rentory account.\n\n"
+                f"Choose a new password here: {link}\n\n"
+                "The link works once and expires in 10 minutes. If you didn't ask for it, you "
+                "can ignore this email; your password stays the same.\n"
+            ),
+        )
+    db.commit()
+
+
+def complete_password_reset(db: Session, token: str, new_password: str) -> None:
+    """Set a new password with a reset link. Does NOT log the user in (AUTH-USER-13). Commits.
+
+    The link is spent only on success, so a refused password can be corrected and resent.
+    Every session of the account ends, and the owner is told by email (AUTH-NOTICE-03).
+    """
+    now = utcnow()
+    invalid = FieldError("token", "This reset link is invalid or has expired. Request a new one.")
+    row = db.scalar(
+        select(PasswordReset)
+        .where(PasswordReset.token_hash == _hash_token(token))
+        .with_for_update()
+    )
+    if (
+        row is None
+        or row.user_id is None
+        or row.used_at is not None
+        or row.invalidated_at is not None
+        or now >= row.expires_at  # expiry excluded (SEC-POLICY-19)
+    ):
+        raise invalid
+    user = db.get(User, row.user_id)
+    if user is None or user.account_state not in RESET_ELIGIBLE:
+        raise invalid
+    try:
+        validate_password(new_password, email=user.email, name=user.name)
+    except FieldError as e:
+        raise FieldError("new_password", e.message) from None
+
+    user.password_hash = hash_password(new_password)
+    row.used_at = now
+    db.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    queue_email(
+        db,
+        to_email=user.email,
+        subject="[Rentory] Your password was changed",
+        body=(
+            "The password of your Rentory account was just reset with an emailed link, and "
+            "every device was logged out.\n\n"
+            "If this was you, log in with your new password. If it wasn't, someone else has "
+            "access to your email: tell the Rentory team right away.\n"
+        ),
+    )
+    db.commit()

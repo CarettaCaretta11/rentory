@@ -14,6 +14,8 @@ from app.auth.schemas import (
     LoginIn,
     NotificationSettingsIn,
     PasswordChangeIn,
+    PasswordResetConfirmIn,
+    PasswordResetRequestIn,
     ProfileIn,
     ReauthIn,
     SessionOut,
@@ -26,12 +28,14 @@ from app.auth.schemas import (
 from app.auth.service import (
     FieldError,
     change_password,
+    complete_password_reset,
     complete_signup,
     create_session,
     grant_reauth,
     issue_signup_code,
     list_sessions,
     log_in,
+    request_password_reset,
     revoke_own_session,
     revoke_session,
     session_deadline,
@@ -120,6 +124,26 @@ def password_change(body: PasswordChangeIn, sess: CurrentSession, db: DbSession)
     and emails a notice (AUTH-USER-12, AUTH-NOTICE-03)."""
     try:
         change_password(db, sess, body.new_password)
+    except FieldError as e:
+        raise field_error(e) from None
+
+
+@router.post("/password-reset", status_code=status.HTTP_202_ACCEPTED)
+def password_reset_request(body: PasswordResetRequestIn, db: DbSession) -> None:
+    """Forgot my password, step 1: email a one-time link (valid 10 min). The answer is the
+    same 202 whether or not the address has an account (AUTH-USER-13)."""
+    try:
+        request_password_reset(db, body.email)
+    except FieldError as e:
+        raise field_error(e) from None
+
+
+@router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
+def password_reset_confirm(body: PasswordResetConfirmIn, db: DbSession) -> None:
+    """Step 2: set the new password with the token from the link. Ends every session of the
+    account and does not log the user in."""
+    try:
+        complete_password_reset(db, body.token, body.new_password)
     except FieldError as e:
         raise field_error(e) from None
 

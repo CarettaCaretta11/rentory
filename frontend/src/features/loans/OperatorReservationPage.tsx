@@ -8,12 +8,14 @@ import { formatKst } from '../orgs/applications'
 import { STATE, check, messageOf, thumb, toggle } from './shared'
 
 /**
- * M6: one reservation at the counter. Review (M2), hand over (M3), then collect and inspect the
- * returned units (M5). Polls every 30 s (INT-COMM-06); the server re-checks every rule. Owner: Minh.
+ * M6: one reservation at the counter. Review (M2), hand over (M3), decide an extension (M9), then
+ * collect and inspect the returned units (M5). Polls every 30 s (INT-COMM-06); the server
+ * re-checks every rule. Owner: Minh.
  */
 
 type PickupView = components['schemas']['PickupView']
 type ReturnView = components['schemas']['ReturnView']
+type ExtensionView = components['schemas']['ExtensionView']
 type Unit = ReturnView['units'][number]
 type Request = ReturnView['requests'][number]
 type Ctx = { providerId: number; base: string }
@@ -138,6 +140,44 @@ function Pickup({ ctx, view }: { ctx: Ctx; view: PickupView }) {
         </button>
       </div>
     </form>
+  )
+}
+
+/** M9: a pending extension request. Approving re-checks every rule and the bookings. */
+function Extension({ ctx, queryKey }: { ctx: Ctx; queryKey: unknown[] }) {
+  const view = usePolling<ExtensionView>(queryKey, `${ctx.base}/extension`)
+  const [reason, setReason] = useState('')
+  const q = view.data?.requests.find((x) => x.status === 'pending')
+  const url = `${ctx.base}/extension-requests/${q?.id}`
+  const approve = useAction(ctx, () => api.post(`${url}/approve`))
+  const reject = useAction(ctx, () => api.post(`${url}/reject`, { reason }))
+  if (!q) return null
+  return (
+    <section className="card form">
+      <h2>Extension request</h2>
+      <p>
+        Return by {formatKst(q.new_end_at)} KST instead of {formatKst(q.old_end_at)} KST
+      </p>
+      <p className="muted">
+        Sent {formatKst(q.created_at)} KST. It expires at the current deadline. Approving checks
+        that nobody has booked these units for the extra time.
+      </p>
+      <div className="actions">
+        <button type="button" disabled={approve.busy} onClick={() => approve.run()}>
+          Approve
+        </button>
+      </div>
+      <label>
+        Reason for rejecting
+        <textarea maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <div className="actions">
+        <button type="button" disabled={!reason.trim() || reject.busy} onClick={() => reject.run()}>
+          Reject
+        </button>
+      </div>
+      <Problem text={approve.error || reject.error} />
+    </section>
   )
 }
 
@@ -382,6 +422,9 @@ export default function OperatorReservationPage() {
       <p>{r.purpose}</p>
       {r.status === 'pending_approval' && <Review ctx={ctx} />}
       {r.status === 'confirmed' && <Pickup ctx={ctx} view={pickup.data} />}
+      {['on_loan', 'partially_returned'].includes(r.status) && (
+        <Extension ctx={ctx} queryKey={[...key, 'extension']} />
+      )}
       {PICKED_UP.includes(r.status) && <Returns ctx={ctx} queryKey={[...key, 'return']} />}
     </div>
   )

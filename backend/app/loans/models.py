@@ -1,5 +1,5 @@
-"""Loan history (one row per action, M8 shows them in order), online return requests (M4) and
-inspection photos (M5). Owner: Minh.
+"""Loan history (one row per action, M8 shows them in order), online return requests (M4),
+inspection photos (M5) and extension requests (M9). Owner: Minh.
 
 Operator comments and reasons (reject, cancel, ...) live here instead of as columns on the shared
 Reservation/ReservationAsset tables (agreed with Lull in issue #1). Write rows with
@@ -26,6 +26,11 @@ class LoanEventKind(StrEnum):
     RETURN_REJECTED = "return_rejected"
     COLLECTED = "collected"
     INSPECTED = "inspected"
+    EXTENSION_REQUESTED = "extension_requested"  # comment: old -> new deadline
+    EXTENSION_APPROVED = "extension_approved"
+    EXTENSION_REJECTED = "extension_rejected"  # comment: the reason
+    EXTENSION_CANCELLED = "extension_cancelled"
+    EXTENSION_EXPIRED = "extension_expired"  # by the M7 job at the deadline, no actor
 
 
 class LoanEvent(Base):
@@ -99,6 +104,42 @@ class ReturnPhoto(Base):
     )
     file_ref: Mapped[str] = mapped_column(String(255), unique=True)
     asset_ids: Mapped[list[int]] = mapped_column(JSON)  # at most 5 photos, so no link table
+
+
+class ExtensionStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    CANCELLED = "cancelled"
+    EXPIRED = "expired"
+
+
+class ExtensionRequest(Base):
+    """A borrower's request for a later return deadline (M9, BR-LOAN-02). It changes nothing
+    until approved. At most one pending and one approved per loan, enforced by the indexes."""
+
+    __tablename__ = "extension_requests"
+    __table_args__ = tuple(
+        Index(
+            f"uq_extension_requests_one_{state}",
+            "reservation_id",
+            unique=True,
+            postgresql_where=text(f"status = '{state}'"),
+            sqlite_where=text(f"status = '{state}'"),
+        )
+        for state in ("pending", "approved")
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reservation_id: Mapped[int] = mapped_column(
+        ForeignKey("reservations.id", ondelete="CASCADE"), index=True
+    )
+    requester_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    old_end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    new_end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[ExtensionStatus] = mapped_column(str_enum(ExtensionStatus))
+    rejection_reason: Mapped[str | None] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class InspectionPhoto(Base):

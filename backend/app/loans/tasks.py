@@ -10,7 +10,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.time import KST, to_kst
-from app.loans.models import ReturnRequest, ReturnRequestAsset
+from app.loans.models import ExtensionRequest, ExtensionStatus, ReturnRequest, ReturnRequestAsset
 from app.loans.schemas import OperatorTasks, TaskOut
 from app.loans.state import AssetProgress, TransactionStatus
 from app.orgs.models import Organization
@@ -65,6 +65,11 @@ def operator_tasks(db: Session, provider_id: int, now: datetime) -> OperatorTask
     overdue = in_stage(AssetProgress.ON_LOAN, Reservation.end_at).where(
         Reservation.status.in_([S.ON_LOAN, S.PARTIALLY_RETURNED]), Reservation.end_at < now
     )
+    extensions = (  # decide by the return deadline, when the request expires (M9)
+        in_stage(AssetProgress.ON_LOAN, Reservation.end_at)
+        .join(ExtensionRequest, ExtensionRequest.reservation_id == Reservation.id)
+        .where(ExtensionRequest.status == ExtensionStatus.PENDING, Reservation.end_at > now)
+    )
     return OperatorTasks(
         reviews=_rows(
             db,
@@ -94,4 +99,5 @@ def operator_tasks(db: Session, provider_id: int, now: datetime) -> OperatorTask
             LATE,
         ),
         overdue=_rows(db, overdue, now, timedelta(0)),  # at = the return deadline
+        extensions=_rows(db, extensions, now, None),
     )

@@ -18,11 +18,13 @@ from pydantic import AwareDatetime, TypeAdapter, ValidationError
 from app.core import storage
 from app.core.db import DbSession
 from app.core.time import utcnow
-from app.loans import history, returns, service, tasks
+from app.loans import extensions, history, returns, service, tasks
 from app.loans.models import InspectionPhoto, ReturnPhoto
 from app.loans.schemas import (
     CancelReturnIn,
     CollectIn,
+    ExtensionIn,
+    ExtensionView,
     HistoryDetail,
     HistoryFilter,
     HistoryRow,
@@ -296,3 +298,74 @@ def operator_inspection_photo(
 ) -> Response:
     scope = Reservation.provider_id == provider_id
     return _photo_response(returns.find_inspection_photo(db, reservation_id, photo_id, scope))
+
+
+# --- M9: loan extension --------------------------------------------------------------------
+
+
+@router.get("/orgs/{org_id}/reservations/{reservation_id}/extension")
+def extension_page(org_id: int, reservation_id: int, m: Borrower, db: DbSession) -> ExtensionView:
+    r = returns.get_for_borrower(db, org_id, reservation_id)
+    return extensions.view(db, r, utcnow())
+
+
+@router.post("/orgs/{org_id}/reservations/{reservation_id}/extension-requests", status_code=201)
+def request_extension(
+    org_id: int, reservation_id: int, body: ExtensionIn, m: Borrower, db: DbSession
+) -> ExtensionView:
+    """BR-LOAN-02: Owners, Admins and Editors of the borrower org may ask."""
+    r = returns.get_for_borrower(db, org_id, reservation_id)
+    now = utcnow()
+    extensions.request(db, r, m.user_id, body.new_end_at, now)
+    db.commit()
+    return extensions.view(db, r, now)
+
+
+@router.post("/orgs/{org_id}/reservations/{reservation_id}/extension-requests/{request_id}/cancel")
+def cancel_extension(
+    org_id: int, reservation_id: int, request_id: int, m: Borrower, db: DbSession
+) -> ExtensionView:
+    r = returns.get_for_borrower(db, org_id, reservation_id)
+    now = utcnow()
+    extensions.cancel(db, r, m.user_id, request_id, now)
+    db.commit()
+    return extensions.view(db, r, now)
+
+
+@router.get("/providers/{provider_id}/reservations/{reservation_id}/extension")
+def operator_extension_page(
+    provider_id: int, reservation_id: int, op: Operator, db: DbSession
+) -> ExtensionView:
+    r = service.get_for_provider(db, provider_id, reservation_id)
+    return extensions.view(db, r, utcnow())
+
+
+@router.post(
+    "/providers/{provider_id}/reservations/{reservation_id}/extension-requests/{request_id}/approve"
+)
+def approve_extension(
+    provider_id: int, reservation_id: int, request_id: int, op: Operator, db: DbSession
+) -> ExtensionView:
+    r = service.get_for_provider(db, provider_id, reservation_id)
+    now = utcnow()
+    extensions.approve(db, r, op.user_id, request_id, now)
+    db.commit()
+    return extensions.view(db, r, now)
+
+
+@router.post(
+    "/providers/{provider_id}/reservations/{reservation_id}/extension-requests/{request_id}/reject"
+)
+def reject_extension(
+    provider_id: int,
+    reservation_id: int,
+    request_id: int,
+    body: RejectReturnIn,
+    op: Operator,
+    db: DbSession,
+) -> ExtensionView:
+    r = service.get_for_provider(db, provider_id, reservation_id)
+    now = utcnow()
+    extensions.reject(db, r, op.user_id, request_id, body.reason, now)
+    db.commit()
+    return extensions.view(db, r, now)

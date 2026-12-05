@@ -76,7 +76,8 @@ def test_advance_reminders(db, s):
     assert jobs.send_return_reminders(db, end - DAY + 50 * SEC) == 0  # next run: no duplicate
     assert jobs.send_return_reminders(db, end - timedelta(hours=1)) == 1
     keys = [key for key, _ in _told(db, s)]
-    assert keys == [f"loan:{r.id}:due:24h", f"loan:{r.id}:due:1h"]
+    k = f"loan:{r.id}:{end:%Y%m%d%H%M}"
+    assert keys == [f"{k}:due:24h", f"{k}:due:1h"]
     assert _told(db, s)[0][1].startswith(f"{r.number}: 2 x Tent due back by")
 
 
@@ -97,7 +98,8 @@ def test_overdue_reminders(db, s):
     # the worker was down on day 2: after the restart only the latest one is sent
     assert jobs.send_return_reminders(db, end + 3 * DAY + timedelta(hours=1)) == 1
     keys = [key for key, _ in _told(db, s)]
-    assert keys == [f"loan:{r.id}:overdue:1", f"loan:{r.id}:overdue:3"]
+    k = f"loan:{r.id}:{end:%Y%m%d%H%M}"
+    assert keys == [f"{k}:overdue:1", f"{k}:overdue:3"]
     assert "overdue since" in _told(db, s)[0][1]
 
 

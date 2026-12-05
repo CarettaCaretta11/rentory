@@ -42,6 +42,11 @@ const EVENT: Record<string, string> = {
   return_rejected: 'Return request not accepted',
   collected: 'Collected',
   inspected: 'Inspected',
+  extension_requested: 'Extension requested',
+  extension_approved: 'Extension approved',
+  extension_rejected: 'Extension not approved',
+  extension_cancelled: 'Extension request cancelled',
+  extension_expired: 'Extension request expired',
 }
 const words = (s: string) => s.replaceAll('_', ' ')
 const EMPTY = { status: '', start: '', end: '', item: '' }

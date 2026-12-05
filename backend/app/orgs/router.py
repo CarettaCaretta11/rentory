@@ -29,6 +29,14 @@ from app.orgs.models import (
     OrgApplication,
     Role,
 )
+from app.orgs.ownership import (
+    accept_offer,
+    cancel_offer,
+    decline_offer,
+    my_offers,
+    offer_ownership,
+    pending_transfer,
+)
 from app.orgs.provider_settings import (
     add_closure_day,
     provider_visibility,
@@ -56,6 +64,9 @@ from app.orgs.schemas import (
     MemberRoleChange,
     MyOrgOut,
     OrgOut,
+    OwnershipOffer,
+    OwnershipOfferForMe,
+    OwnershipTransferOut,
     ProviderVisibility,
     ProviderVisibilityOut,
     RejectApplicationIn,
@@ -137,6 +148,30 @@ def decline(invitation_id: int, user: CurrentUser, db: DbSession) -> None:
     db.commit()
 
 
+@router.get("/ownership-transfers/mine", response_model=list[OwnershipOfferForMe])
+def ownership_offers_for_me(user: CurrentUser, db: DbSession) -> list[OwnershipOfferForMe]:
+    return my_offers(db, user)
+
+
+@router.post("/ownership-transfers/{transfer_id}/accept", response_model=MyOrgOut)
+def accept_ownership(
+    transfer_id: int, user: CurrentUser, sess: CurrentSession, db: DbSession
+) -> MyOrgOut:
+    """Needs re-auth (action org.owner.accept, target the offer id). The previous Owner becomes
+    an Admin. 409 if the offer is no longer pending, the organization isn't active, or the
+    person who offered it is no longer the Owner."""
+    membership = accept_offer(db, sess, user, transfer_id)
+    db.commit()
+    org = db.get(Organization, membership.organization_id)
+    return MyOrgOut(org=OrgOut.model_validate(org), role=membership.role)
+
+
+@router.post("/ownership-transfers/{transfer_id}/decline", status_code=status.HTTP_204_NO_CONTENT)
+def decline_ownership(transfer_id: int, user: CurrentUser, db: DbSession) -> None:
+    decline_offer(db, user, transfer_id)
+    db.commit()
+
+
 # Members and invitations of a group (S3, BR-ACCESS-01). The Owner and Admins manage them; an
 # Admin only for Editors and Viewers. Role changes and removals need re-auth: action
 # org.member.role / org.member.remove with target "<org id>:<user id>".
@@ -193,6 +228,39 @@ def invite_member(
 @router.post("/{org_id}/invitations/{invitation_id}/cancel", status_code=status.HTTP_204_NO_CONTENT)
 def cancel_invite(org_id: int, invitation_id: int, actor: ManagerMembership, db: DbSession) -> None:
     cancel_invitation(db, org_id, actor, invitation_id)
+    db.commit()
+
+
+# Ownership transfer (S7). Only the Owner offers or cancels; Admins see the pending offer.
+@router.get("/{org_id}/ownership-transfer", response_model=OwnershipTransferOut | None)
+def ownership_transfer(
+    org_id: int, _: ManagerMembership, db: DbSession
+) -> OwnershipTransferOut | None:
+    return pending_transfer(db, org_id)
+
+
+@router.post(
+    "/{org_id}/ownership-transfer",
+    response_model=OwnershipTransferOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def offer_ownership_route(
+    org_id: int,
+    data: OwnershipOffer,
+    actor: ManagerMembership,
+    sess: CurrentSession,
+    db: DbSession,
+) -> OwnershipTransferOut:
+    """Needs re-auth (action org.owner.transfer, target "<org id>:<user id>"). Replaces any
+    pending offer."""
+    created = offer_ownership(db, sess, org_id, actor, data.user_id)
+    db.commit()
+    return created
+
+
+@router.post("/{org_id}/ownership-transfer/cancel", status_code=status.HTTP_204_NO_CONTENT)
+def cancel_ownership_offer(org_id: int, actor: ManagerMembership, db: DbSession) -> None:
+    cancel_offer(db, org_id, actor)
     db.commit()
 
 

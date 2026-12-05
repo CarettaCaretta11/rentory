@@ -33,6 +33,7 @@ from app.orgs.models import (
     Organization,
     OrgKind,
     OrgStatus,
+    OwnershipTransfer,
     Role,
 )
 from app.orgs.schemas import InvitationForMe, InvitationOut, Member, OrgOut
@@ -162,6 +163,16 @@ def remove_member(
     _forbid_unless_may_manage(actor, m.role)
     consume_reauth(db, sess, REAUTH_REMOVE, f"{org_id}:{user_id}")
     _hand_over_to_owner(db, org, user_id, sess.user_id, "removed from the organization")
+    # An ownership offer to them ends with their membership, so rejoining doesn't revive it.
+    for offer in db.scalars(
+        select(OwnershipTransfer).where(
+            OwnershipTransfer.organization_id == org_id,
+            OwnershipTransfer.to_user_id == user_id,
+            OwnershipTransfer.accepted_at.is_(None),
+            OwnershipTransfer.closed_at.is_(None),
+        )
+    ):
+        offer.closed_at = utcnow()
     db.delete(m)
     notify(
         db,

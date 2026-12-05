@@ -13,6 +13,7 @@ import { CharacterCount, FieldError, RequiredMark, AutoTextarea } from './Catalo
 type ItemType = components['schemas']['ItemTypeOut']
 type ItemTypePageResult = components['schemas']['ItemTypePage']
 type Category = components['schemas']['CategoryOut']
+type CategoryUsage = components['schemas']['CategoryUsageOut']
 type Tag = components['schemas']['TagOut']
 type LendingTarget = components['schemas']['LendingTarget']
 
@@ -43,6 +44,27 @@ const catalogSections = [
   ['categories-tags', 'Categories & tags'],
 ] as const satisfies ReadonlyArray<readonly [CatalogTab, string]>
 type CatalogModal = { kind: 'item'; editing: boolean } | { kind: 'category' } | { kind: 'tag' }
+type TaxonomyEdit = {
+  kind: 'category' | 'tag'
+  action: 'rename' | 'delete'
+  label: Category | Tag
+  providerId: number
+}
+
+function pruneDraft(
+  draft: ItemTypeValues,
+  categories: CategoryUsage[] | undefined,
+  tags: Tag[] | undefined,
+): ItemTypeValues {
+  const category_id =
+    categories && !categories.some(({ id }) => id === draft.category_id) ? '' : draft.category_id
+  const tag_ids = tags
+    ? draft.tag_ids.filter((id) => tags.some((tag) => tag.id === id))
+    : draft.tag_ids
+  return category_id === draft.category_id && tag_ids.length === draft.tag_ids.length
+    ? draft
+    : { ...draft, category_id, tag_ids }
+}
 
 const itemFieldLabels: Record<ItemField, string> = {
   name: 'Item name',
@@ -120,7 +142,7 @@ export default function ItemTypeManagementPage() {
   const [providerId, setProviderId] = useState<number | ''>('')
   const [page, setPage] = useState(1)
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [values, setValues] = useState<ItemTypeValues>(emptyValues)
+  const [draft, setValues] = useState<ItemTypeValues>(emptyValues)
   const [categoryName, setCategoryName] = useState('')
   const [tagName, setTagName] = useState('')
   const [itemErrors, setItemErrors] = useState<ItemErrors>({ fields: {}, general: '' })
@@ -134,6 +156,7 @@ export default function ItemTypeManagementPage() {
   } | null>(null)
   const [photoItem, setPhotoItem] = useState<{ providerId: number; item: ItemType } | null>(null)
   const [modal, setModal] = useState<CatalogModal | null>(null)
+  const [taxonomyEdit, setTaxonomyEdit] = useState<TaxonomyEdit | null>(null)
   const [originalValues, setOriginalValues] = useState<ItemTypeValues>(emptyValues)
   const [pickerReset, setPickerReset] = useState(0)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -152,7 +175,7 @@ export default function ItemTypeManagementPage() {
   const categories = useQuery({
     queryKey: [...root, 'categories'],
     queryFn: ({ signal }) =>
-      api.get<Category[]>(`/providers/${activeProviderId}/categories`, { signal }),
+      api.get<CategoryUsage[]>(`/providers/${activeProviderId}/categories`, { signal }),
     enabled: activeProviderId > 0,
   })
   const tags = useQuery({
@@ -161,6 +184,7 @@ export default function ItemTypeManagementPage() {
     enabled: activeProviderId > 0,
   })
   const defaultCategoryId = categories.data?.[0]?.id ?? ''
+  const values = pruneDraft(draft, categories.data, tags.data)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -187,7 +211,17 @@ export default function ItemTypeManagementPage() {
       await refreshCatalog()
       setModal(null)
     },
-    onError: (reason) => setItemErrors(formErrors(reason, Object.keys(itemFieldLabels))),
+    onError: (reason) => {
+      if (reason instanceof ApiError && (reason.status === 404 || reason.status === 409)) {
+        setItemErrors({
+          fields: {},
+          general: 'Could not save the item. Check the current category and tags, then try again.',
+        })
+        void refreshCatalog()
+        return
+      }
+      setItemErrors(formErrors(reason, Object.keys(itemFieldLabels)))
+    },
   })
   const setPublication = useMutation({
     mutationFn: (item: ItemType) =>
@@ -239,8 +273,9 @@ export default function ItemTypeManagementPage() {
       }),
     onSuccess: (created, { kind }) => {
       const key = [...root, kind === 'category' ? 'categories' : 'tags']
-      queryClient.setQueryData<(Category | Tag)[]>(key, (previous) =>
-        [...(previous ?? []).filter(({ id }) => id !== created.id), created].sort((a, b) =>
+      const entry = kind === 'category' ? { ...created, item_type_count: 0 } : created
+      queryClient.setQueryData<(CategoryUsage | Tag)[]>(key, (previous) =>
+        [...(previous ?? []).filter(({ id }) => id !== created.id), entry].sort((a, b) =>
           a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
         ),
       )
@@ -324,7 +359,7 @@ export default function ItemTypeManagementPage() {
   }
 
   function resetItemForm() {
-    setValues(originalValues)
+    setValues(pruneDraft(originalValues, categories.data, tags.data))
     setItemErrors({ fields: {}, general: '' })
     setPickerReset((value) => value + 1)
   }
@@ -592,6 +627,14 @@ export default function ItemTypeManagementPage() {
                   pending={categories.isPending}
                   error={categories.isError ? categories.error : undefined}
                   onAdd={openNewCategory}
+                  onAction={(action, label) =>
+                    setTaxonomyEdit({
+                      action,
+                      label,
+                      kind: 'category',
+                      providerId: activeProviderId,
+                    })
+                  }
                 />
                 <CatalogNamesCard
                   kind="tag"
@@ -599,12 +642,23 @@ export default function ItemTypeManagementPage() {
                   pending={tags.isPending}
                   error={tags.isError ? tags.error : undefined}
                   onAdd={openNewTag}
+                  onAction={(action, label) =>
+                    setTaxonomyEdit({ action, label, kind: 'tag', providerId: activeProviderId })
+                  }
                 />
               </div>
             </>
           )}
         </section>
       </div>
+
+      {taxonomyEdit?.providerId === activeProviderId && (
+        <CatalogTaxonomyDialog
+          edit={taxonomyEdit}
+          categories={categories.data ?? []}
+          onClose={() => setTaxonomyEdit(null)}
+        />
+      )}
 
       <dialog
         ref={dialogRef}
@@ -902,18 +956,181 @@ function fromItemType(item: ItemType): ItemTypeValues {
   }
 }
 
+function CatalogTaxonomyDialog({
+  edit,
+  categories,
+  onClose,
+}: {
+  edit: TaxonomyEdit
+  categories: CategoryUsage[]
+  onClose: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const queryClient = useQueryClient()
+  const [name, setName] = useState(edit.label.name)
+  const [replacement, setReplacement] = useState('')
+  const [reportedCount, setReportedCount] = useState<number | null>(null)
+  const deleting = edit.action === 'delete'
+  const category = edit.kind === 'category'
+  const count =
+    reportedCount ?? categories.find(({ id }) => id === edit.label.id)?.item_type_count ?? 0
+  const requiresReplacement = deleting && category && count > 0
+  const choices = categories.filter(({ id }) => id !== edit.label.id)
+  const validReplacement = choices.some(({ id }) => String(id) === replacement)
+
+  async function refreshTaxonomy() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['provider', edit.providerId, 'catalog'] }),
+      ...['provider', 'items', 'item'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: ['catalog-browse', key, edit.providerId] }),
+      ),
+    ])
+  }
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const path = `/providers/${edit.providerId}/${category ? 'categories' : 'tags'}/${edit.label.id}`
+      if (!deleting) return api.patch<Category | Tag>(path, { name })
+      const params = validReplacement ? `?replacement_category_id=${replacement}` : ''
+      return api.delete<void>(path + params)
+    },
+    onSuccess: refreshTaxonomy,
+    onError: (error) => {
+      if (!(error instanceof ApiError)) return
+      const detail = error.detail
+      if (
+        typeof detail === 'object' &&
+        detail !== null &&
+        'item_type_count' in detail &&
+        typeof detail.item_type_count === 'number'
+      ) {
+        setReportedCount(detail.item_type_count)
+      }
+      if (error.status === 404 || error.status === 409) void refreshTaxonomy()
+    },
+  })
+
+  useEffect(() => {
+    if (!dialog.current?.open) dialog.current?.showModal()
+  }, [])
+
+  const title = `${deleting ? 'Delete' : 'Rename'} ${edit.kind}`
+  return (
+    <dialog
+      ref={dialog}
+      className="catalog-dialog"
+      aria-labelledby="taxonomy-dialog-title"
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!save.isPending) dialog.current?.close()
+      }}
+      onClose={onClose}
+    >
+      <div className="dialog-heading">
+        <h2 id="taxonomy-dialog-title">{title}</h2>
+      </div>
+      <form
+        className="catalog-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (
+            save.isPending ||
+            (requiresReplacement && !validReplacement) ||
+            (!deleting && !name.trim())
+          )
+            return
+          save.mutate(undefined, { onSuccess: () => dialog.current?.close() })
+        }}
+      >
+        {deleting ? (
+          <>
+            <p>
+              {category
+                ? requiresReplacement
+                  ? `Move ${count} ${count === 1 ? 'item' : 'items'} from “${edit.label.name}” to a replacement category, then delete the original category.`
+                  : `Delete the unused category “${edit.label.name}”?`
+                : `Remove “${edit.label.name}” from all items and delete the tag? The items will stay in your catalog.`}
+            </p>
+            {requiresReplacement && (
+              <label>
+                Replacement category <RequiredMark />
+                <select
+                  required
+                  value={validReplacement ? replacement : ''}
+                  onChange={(event) => setReplacement(event.target.value)}
+                >
+                  <option value="">Choose a category</option>
+                  {choices.map((choice) => (
+                    <option key={choice.id} value={choice.id}>
+                      {choice.name}
+                    </option>
+                  ))}
+                </select>
+                {!choices.length && (
+                  <span className="muted">Create another category before deleting this one.</span>
+                )}
+              </label>
+            )}
+          </>
+        ) : (
+          <label>
+            {category ? 'Category' : 'Tag'} name <RequiredMark />
+            <input
+              autoFocus
+              required
+              maxLength={30}
+              aria-describedby="taxonomy-name-count"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <CharacterCount value={name} limit={30} id="taxonomy-name-count" />
+          </label>
+        )}
+        {save.isError && (
+          <p role="alert" className="error">
+            {errorMessage(save.error)}
+          </p>
+        )}
+        <div className="dialog-actions">
+          <button
+            type="button"
+            autoFocus={deleting}
+            disabled={save.isPending}
+            onClick={() => dialog.current?.close()}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className={deleting ? 'catalog-taxonomy-delete' : 'primary-button'}
+            disabled={
+              save.isPending ||
+              (requiresReplacement && !validReplacement) ||
+              (!deleting && !name.trim())
+            }
+          >
+            {save.isPending ? 'Saving…' : deleting ? title : 'Save changes'}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  )
+}
+
 function CatalogNamesCard({
   kind,
   items,
   pending,
   error,
   onAdd,
+  onAction,
 }: {
   kind: 'category' | 'tag'
-  items: Array<Category | Tag>
+  items: Array<CategoryUsage | Tag>
   pending: boolean
   error?: Error
   onAdd: () => void
+  onAction: (action: TaxonomyEdit['action'], label: Category | Tag) => void
 }) {
   const [search, setSearch] = useState('')
   const title = kind === 'category' ? 'Categories' : 'Tags'
@@ -945,10 +1162,31 @@ function CatalogNamesCard({
       )}
       {visible.length > 0 ? (
         <ul className={kind === 'category' ? 'category-list' : 'tag-list'}>
-          {visible.map(({ id, name }) => (
-            <li key={id}>
+          {visible.map((label) => (
+            <li key={label.id}>
               {kind === 'category' ? <FolderIcon /> : <TagIcon />}
-              <span>{name}</span>
+              <span>{label.name}</span>
+              {'item_type_count' in label && (
+                <span className="muted">
+                  {label.item_type_count} {label.item_type_count === 1 ? 'item' : 'items'}
+                </span>
+              )}
+              <CatalogActionMenu
+                subject={`${kind} ${label.name}`}
+                actions={[
+                  {
+                    label: 'Rename',
+                    icon: 'M4 12v4h4l8-8-4-4zM10 6l4 4',
+                    onSelect: () => onAction('rename', label),
+                  },
+                  {
+                    label: 'Delete',
+                    icon: 'M3 6h14M7 6V3h6v3M5 6l1 11h8l1-11M8 9v5m4-5v5',
+                    destructive: true,
+                    onSelect: () => onAction('delete', label),
+                  },
+                ]}
+              />
             </li>
           ))}
         </ul>

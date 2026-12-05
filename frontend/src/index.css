@@ -1036,13 +1036,24 @@ button {
 .category-list li:first-child {
   border-top: 1px solid #ececf0;
 }
-.category-list svg {
+.category-list li > svg {
   flex: 0 0 auto;
   color: #6e6e73;
 }
 .category-list li span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.category-list li > .asset-menu-trigger {
+  margin-inline-start: auto;
+}
+.catalog-page .catalog-taxonomy-delete {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
+}
+.catalog-page .catalog-taxonomy-delete:hover:enabled {
+  background: #991b1b;
 }
 .tag-list {
   display: flex;
@@ -1060,7 +1071,7 @@ button {
   border-radius: 999px;
   color: #444;
 }
-.tag-list li svg {
+.tag-list li > svg {
   flex: 0 0 auto;
   color: #6e6e73;
 }

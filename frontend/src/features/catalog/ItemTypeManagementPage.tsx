@@ -859,7 +859,11 @@ export default function ItemTypeManagementPage() {
               </form>
             )}
             {modal.kind === 'category' && (
-              <form className="catalog-form" noValidate onSubmit={submitCategory}>
+              <form
+                className="catalog-form catalog-taxonomy-form"
+                noValidate
+                onSubmit={submitCategory}
+              >
                 <label>
                   <span className="field-label">
                     Category name <RequiredMark />
@@ -900,7 +904,7 @@ export default function ItemTypeManagementPage() {
               </form>
             )}
             {modal.kind === 'tag' && (
-              <form className="catalog-form" noValidate onSubmit={submitTag}>
+              <form className="catalog-form catalog-taxonomy-form" noValidate onSubmit={submitTag}>
                 <label>
                   <span className="field-label">
                     Tag name <RequiredMark />
@@ -1030,7 +1034,8 @@ function CatalogTaxonomyDialog({
         <h2 id="taxonomy-dialog-title">{title}</h2>
       </div>
       <form
-        className="catalog-form"
+        className="catalog-form catalog-taxonomy-form"
+        aria-busy={save.isPending}
         onSubmit={(event) => {
           event.preventDefault()
           if (
@@ -1044,16 +1049,37 @@ function CatalogTaxonomyDialog({
       >
         {deleting ? (
           <>
-            <p>
-              {category
-                ? requiresReplacement
-                  ? `Move ${count} ${count === 1 ? 'item' : 'items'} from “${edit.label.name}” to a replacement category, then delete the original category.`
-                  : `Delete the unused category “${edit.label.name}”?`
-                : `Remove “${edit.label.name}” from all items and delete the tag? The items will stay in your catalog.`}
-            </p>
+            <div className="catalog-taxonomy-copy">
+              <p>
+                {requiresReplacement ? (
+                  <>
+                    The category <strong>“{edit.label.name}”</strong> is currently assigned to{' '}
+                    {count} {count === 1 ? 'item' : 'items'}.
+                  </>
+                ) : (
+                  <>
+                    Are you sure you want to delete <strong>“{edit.label.name}”</strong>?
+                  </>
+                )}
+              </p>
+              {requiresReplacement && (
+                <p>
+                  Select a replacement category before deleting it. Existing items, assets, and
+                  reservations will be preserved.
+                </p>
+              )}
+              {!category && (
+                <p>
+                  This tag will be removed from all associated items. The items themselves will
+                  remain in your catalog.
+                </p>
+              )}
+            </div>
             {requiresReplacement && (
               <label>
-                Replacement category <RequiredMark />
+                <span className="field-label">
+                  Replacement category <RequiredMark />
+                </span>
                 <select
                   required
                   value={validReplacement ? replacement : ''}
@@ -1074,7 +1100,9 @@ function CatalogTaxonomyDialog({
           </>
         ) : (
           <label>
-            {category ? 'Category' : 'Tag'} name <RequiredMark />
+            <span className="field-label">
+              {category ? 'Category' : 'Tag'} name <RequiredMark />
+            </span>
             <input
               autoFocus
               required
@@ -1109,7 +1137,15 @@ function CatalogTaxonomyDialog({
               (!deleting && !name.trim())
             }
           >
-            {save.isPending ? 'Saving…' : deleting ? title : 'Save changes'}
+            {save.isPending
+              ? deleting
+                ? 'Deleting…'
+                : 'Saving…'
+              : requiresReplacement
+                ? 'Replace and delete'
+                : deleting
+                  ? title
+                  : 'Save changes'}
           </button>
         </div>
       </form>

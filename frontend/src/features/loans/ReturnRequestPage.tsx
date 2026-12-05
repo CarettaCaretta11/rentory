@@ -11,14 +11,121 @@ import { STATE, check, messageOf, thumb, toggle } from './shared'
 /**
  * M4: the borrower asks to return some or all units, with 1-5 photos (RETURN-REQUEST-01..07,
  * BR-RETURN-01/02). Sending photos is not collection: the units stay on loan until an
- * operator collects them. Owner: Minh.
+ * operator collects them. M9: or asks for a later return time (LOAN-EXTEND-01..07). Owner: Minh.
  */
 
 type ReturnView = components['schemas']['ReturnView']
+type ExtensionView = components['schemas']['ExtensionView']
 type Photo = { file: File; url: string; shows: number[] }
 
 const MAX_PHOTOS = 5
 const MAX_BYTES = 16 * 1024 * 1024 // BR-FILE-01; the server checks again
+const OUT = ['on_loan', 'partially_returned']
+const DECISION: Record<string, string> = {
+  pending: 'waiting for the operator',
+  approved: 'approved',
+  rejected: 'not approved',
+  cancelled: 'cancelled',
+  expired: 'expired: not decided before the deadline',
+}
+
+/** KST wall time as <input type="datetime-local"> wants it, e.g. 2026-12-04T18:00 */
+const localKst = (iso: string) =>
+  new Date(iso).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 16).replace(' ', 'T')
+
+/** M9: ask for a later return time. Nothing changes until an operator approves. */
+function Extend({ base, queryKey }: { base: string; queryKey: readonly unknown[] }) {
+  const client = useQueryClient()
+  const view = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => api.get<ExtensionView>(`${base}/extension`, { signal }),
+  })
+  const [at, setAt] = useState('')
+  const [error, setError] = useState('')
+  const done = (updated: ExtensionView) => {
+    client.setQueryData(queryKey, updated)
+    setAt('')
+    setError('')
+  }
+  const ask = useMutation({
+    mutationFn: () =>
+      api.post<ExtensionView>(`${base}/extension-requests`, { new_end_at: `${at}:00+09:00` }),
+    onSuccess: done,
+    onError: (e) => setError(messageOf(e)),
+  })
+  const cancel = useMutation({
+    mutationFn: (id: number) => api.post<ExtensionView>(`${base}/extension-requests/${id}/cancel`),
+    onSuccess: done,
+    onError: (e) => setError(messageOf(e)),
+  })
+
+  if (view.isPending) return null
+  if (view.isError) return <p className="error">{messageOf(view.error)}</p>
+  const v = view.data
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (at && !ask.isPending) ask.mutate()
+  }
+
+  return (
+    <section className="card">
+      <h2>Need it longer?</h2>
+      {v.why_not ? (
+        <p className="muted">{v.why_not}.</p>
+      ) : (
+        <form className="form" onSubmit={submit} noValidate>
+          <label>
+            New return time, KST (latest {formatKst(v.latest_end_at)})
+            <input
+              type="datetime-local"
+              step={1800}
+              min={localKst(v.end_at)}
+              max={localKst(v.latest_end_at)}
+              value={at}
+              onChange={(e) => setAt(e.target.value)}
+            />
+          </label>
+          <p className="muted">
+            An operator decides. Until then, return by {formatKst(v.end_at)} KST. A loan can be
+            extended once.
+          </p>
+          <div className="actions">
+            <button type="submit" disabled={!at || ask.isPending}>
+              {ask.isPending ? 'Sending…' : 'Ask for more time'}
+            </button>
+          </div>
+        </form>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {v.requests.length > 0 && (
+        <ul>
+          {v.requests.map((q) => (
+            <li key={q.id}>
+              Until {formatKst(q.new_end_at)} KST: {DECISION[q.status]}
+              {q.rejection_reason && <p className="muted">{q.rejection_reason}</p>}
+              {q.status === 'pending' && (
+                <div className="actions">
+                  <button
+                    type="button"
+                    disabled={cancel.isPending}
+                    onClick={() => cancel.mutate(q.id)}
+                  >
+                    Cancel request
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
 
 export default function ReturnRequestPage() {
   const reservationId = Number(useParams().reservationId)
@@ -226,6 +333,10 @@ export default function ReturnRequestPage() {
         </form>
       ) : (
         <p>Nothing left to return on this reservation.</p>
+      )}
+
+      {OUT.includes(v.status) && (
+        <Extend base={base} queryKey={orgKey(orgId, 'extension', reservationId)} />
       )}
 
       <h2>Items</h2>

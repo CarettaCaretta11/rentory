@@ -18,6 +18,7 @@ const SECTIONS: [keyof Tasks, string, string][] = [
   ['online_returns', 'Awaiting online confirmation', 'Sent'],
   ['inspections', 'Awaiting inspection', 'Collected'],
   ['overdue', 'Overdue', 'Was due'],
+  ['extensions', 'Extension requests', 'Decide by'],
 ]
 
 const row = { display: 'block', color: 'inherit', textDecoration: 'none' } as const

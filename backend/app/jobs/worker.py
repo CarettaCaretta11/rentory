@@ -24,15 +24,22 @@ def email_job() -> None:
 
 
 def loan_job() -> None:
-    """M7: expiry and return reminders. Approval and pickup judge deadlines themselves too
-    (RES-STATE-04), so a late run never makes an expired reservation usable."""
+    """M7: expiry and return reminders; M9: extension request expiry. Approval and pickup judge
+    deadlines themselves too (RES-STATE-04), so a late run never makes anything usable late."""
     with SessionLocal() as db:
         expired = jobs.expire_reservations(db, utcnow())
         db.commit()
+        extensions = jobs.expire_extension_requests(db, utcnow())
+        db.commit()
         reminded = jobs.send_return_reminders(db, utcnow())
         db.commit()
-        if expired or reminded:
-            log.info("expired %d reservation(s), sent %d reminder(s)", expired, reminded)
+        if expired or extensions or reminded:
+            log.info(
+                "expired %d reservation(s) and %d extension request(s), sent %d reminder(s)",
+                expired,
+                extensions,
+                reminded,
+            )
 
 
 def main() -> None:

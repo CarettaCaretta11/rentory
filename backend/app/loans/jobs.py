@@ -1,4 +1,4 @@
-"""Background loan jobs (M7): expiry and return reminders. Owner: Minh.
+"""Background loan jobs (M7): expiry and return reminders, plus extension expiry (M9). Owner: Minh.
 
 The worker calls these every 30 s and commits after each. SRS: RES-REQUEST-06, RES-STATE-03/04,
 MAIL-EVENT-04..06, BR-MAIL-01, BR-RES-05.
@@ -13,7 +13,8 @@ from datetime import datetime, timedelta
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.loans.models import LoanEventKind
+from app.loans.extensions import tell
+from app.loans.models import ExtensionRequest, ExtensionStatus, LoanEventKind
 from app.loans.service import _kst, record_event, release_assignments
 from app.loans.state import AssetProgress, TransactionStatus
 from app.notifications.service import notify
@@ -107,10 +108,29 @@ def send_return_reminders(db: Session, now: datetime) -> int:
                     db,
                     user_id=user_id,
                     event_type="reservation.return_reminder",
-                    event_key=f"loan:{r.id}:{suffix}",
+                    # the deadline is in the key, so an extension (M9) starts the reminders afresh
+                    event_key=f"loan:{r.id}:{r.end_at:%Y%m%d%H%M}:{suffix}",
                     title=f"{r.number}: {n} x {r.item_name_snapshot} {wording}",
                     link=f"/reservations/{r.id}",
                 )
                 is not None
             )
     return sent
+
+
+def expire_extension_requests(db: Session, now: datetime) -> int:
+    """A request nobody decided expires at the current return deadline (BR-LOAN-02,
+    LOAN-EXTEND-06). Approval and rejection already refuse after it; this records it."""
+    due = db.execute(
+        select(ExtensionRequest, Reservation)
+        .join(Reservation, Reservation.id == ExtensionRequest.reservation_id)
+        .where(ExtensionRequest.status == ExtensionStatus.PENDING, Reservation.end_at <= now)
+        .order_by(Reservation.id)
+        .limit(BATCH)
+        .with_for_update(of=Reservation, skip_locked=True)
+    ).all()
+    for x, r in due:
+        x.status = ExtensionStatus.EXPIRED
+        record_event(db, r.id, LoanEventKind.EXTENSION_EXPIRED, None)
+        tell(db, r, x, f"{r.number}: the extension request expired at {_kst(r.end_at)}")
+    return len(due)

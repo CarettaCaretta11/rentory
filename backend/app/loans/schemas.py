@@ -3,9 +3,9 @@
 from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
-from app.loans.models import ReturnOutcome
+from app.loans.models import ExtensionStatus, ReturnOutcome
 from app.loans.state import AssetProgress, TransactionStatus
 from app.reservations.models import InspectionResult
 
@@ -145,6 +145,7 @@ class OperatorTasks(BaseModel):
     online_returns: list[TaskOut]  # online return requests waiting for collection
     inspections: list[TaskOut]  # collected, waiting for inspection
     overdue: list[TaskOut]  # past the return deadline with units still out
+    extensions: list[TaskOut]  # pending extension requests, decide by the return deadline (M9)
 
 
 # --- M8: history ---------------------------------------------------------------------------
@@ -185,3 +186,30 @@ class HistoryEvent(BaseModel):
 class HistoryDetail(BaseModel):
     events: list[HistoryEvent]  # oldest first
     units: list[ReturnUnitOut]  # handed-over units with their collection and inspection
+
+
+# --- M9: loan extension --------------------------------------------------------------------
+
+
+class ExtensionIn(BaseModel):
+    new_end_at: AwareDatetime
+
+
+class ExtensionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: ExtensionStatus
+    old_end_at: datetime
+    new_end_at: datetime
+    rejection_reason: str | None
+    created_at: datetime
+
+
+class ExtensionView(BaseModel):
+    """The extension part of a loan, for the borrower and the operator."""
+
+    end_at: datetime  # the current return deadline
+    latest_end_at: datetime  # the latest deadline a request may ask for (BR-LOAN-02)
+    why_not: str | None  # why a new request can't be sent now; None = it can
+    requests: list[ExtensionOut]  # newest first

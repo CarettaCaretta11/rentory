@@ -1,4 +1,5 @@
 import { ApplyForOrgForm, MyApplications } from './ApplicationsSection'
+import { InvitationsForMe, MembersSection } from './MembersSection'
 import { useActiveOrg } from './orgScope'
 import { roleLabel, type MyOrg } from './useMyOrgs'
 
@@ -24,6 +25,7 @@ export default function OrgsPage() {
   return (
     <div>
       <h1>Organizations</h1>
+      <InvitationsForMe />
       <h2>Borrowing as</h2>
       <ul className="list">{borrowerOrgs.map((m) => row(m, true))}</ul>
       {providerMemberships.length > 0 && (
@@ -32,6 +34,7 @@ export default function OrgsPage() {
           <ul className="list">{providerMemberships.map((m) => row(m, false))}</ul>
         </>
       )}
+      <MembersSection />
       <MyApplications />
       <ApplyForOrgForm />
     </div>

@@ -15,6 +15,7 @@ import {
 } from './borrowerReservations'
 import PersonInChargeControl from './PersonInChargeControl'
 import ReservationStatusPill from './ReservationStatusPill'
+import ReservationImpactNotice from './ReservationImpactNotice'
 import './BorrowerReservations.css'
 
 function KstTime({ value }: { value: string }) {
@@ -198,6 +199,11 @@ function ReservationDetails({
       )}
       {booking && (
         <>
+          {borrowable?.impact && (
+            <section className="card borrower-reservation-details" aria-label="Reservation impact">
+              <ReservationImpactNotice warning={borrowable.impact} />
+            </section>
+          )}
           <section
             className="card borrower-reservation-details"
             aria-labelledby="reservation-summary"

@@ -4,6 +4,7 @@ import type { components } from '../../api/schema'
 import { usePolling } from '../../api/usePolling'
 import { useActiveOrg } from '../orgs'
 import { formatKst } from '../orgs/applications'
+import ReservationImpactNotice from '../reservations/ReservationImpactNotice'
 
 /**
  * M6: the operator task list (MAIL-EVENT-03, UI-OPERATOR-01). Polls every 30 s (INT-COMM-06);
@@ -12,7 +13,7 @@ import { formatKst } from '../orgs/applications'
 
 type Tasks = components['schemas']['OperatorTasks']
 
-const SECTIONS: [keyof Tasks, string, string][] = [
+const SECTIONS: [Exclude<keyof Tasks, 'impacts'>, string, string][] = [
   ['reviews', 'Pending reviews', 'Decide by'],
   ['pickups', "Today's pickups", 'Starts'],
   ['online_returns', 'Awaiting online confirmation', 'Sent'],
@@ -31,7 +32,8 @@ function TaskList({ providerId }: { providerId: number }) {
   if (tasks.isPending) return <p>Loading…</p>
   if (tasks.isError) return <p className="error">Couldn't load the tasks. Please refresh.</p>
 
-  return SECTIONS.map(([key, title, when]) => {
+  const impacts = tasks.data.impacts
+  const sections = SECTIONS.map(([key, title, when]) => {
     const rows = tasks.data[key]
     return (
       <section key={key} className={`card operator-task${rows.length ? '' : ' is-empty'}`}>
@@ -65,6 +67,33 @@ function TaskList({ providerId }: { providerId: number }) {
       </section>
     )
   })
+  return (
+    <>
+      <section>
+        <h2>Affected reservations ({impacts.length})</h2>
+        {impacts.length === 0 ? (
+          <p className="muted">No affected reservations.</p>
+        ) : (
+          <ul className="list">
+            {impacts.map((task) => (
+              <li key={task.reservation_id}>
+                <Link
+                  className="card"
+                  style={row}
+                  to={`/operator/${providerId}/reservations/${task.reservation_id}`}
+                >
+                  <strong>{task.reservation_number}</strong> · {task.quantity} x {task.item_name}
+                  <p>Pickup deadline {formatKst(task.pickup_deadline)} KST</p>
+                  <ReservationImpactNotice warning={task.warning} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {sections}
+    </>
+  )
 }
 
 export default function OperatorPage() {

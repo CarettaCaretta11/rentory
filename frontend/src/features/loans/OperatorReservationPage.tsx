@@ -7,6 +7,7 @@ import { usePolling } from '../../api/usePolling'
 import { formatKst } from '../orgs/applications'
 import { BrowseIcon } from '../catalog/BrowseCatalogFields'
 import { CorrectUnit, CorrectionsList } from './Corrections'
+import OperatorImpactActions from './OperatorImpactActions'
 import { STATE, check, messageOf, thumb, toggle } from './shared'
 
 /**
@@ -441,6 +442,12 @@ export default function OperatorReservationPage() {
         · {r.status.replaceAll('_', ' ')}
       </p>
       <p>{r.purpose}</p>
+      <OperatorImpactActions
+        key={ctx.base}
+        base={ctx.base}
+        providerId={providerId}
+        reservationId={reservationId}
+      />
       {r.status === 'pending_approval' && <Review ctx={ctx} />}
       {r.status === 'confirmed' && <Pickup ctx={ctx} view={pickup.data} />}
       {['on_loan', 'partially_returned'].includes(r.status) && (

@@ -1,7 +1,7 @@
 """add password resets
 
 Revision ID: d6cdbc42fd50
-Revises: 9748e13a436c 
+Revises: 9748e13a436c
 Create Date: 2026-12-05 10:50:55.809490
 """
 

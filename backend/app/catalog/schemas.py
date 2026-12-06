@@ -99,6 +99,20 @@ class CategoryOut(BaseModel):
     name: str
 
 
+class CategoryUsageOut(CategoryOut):
+    item_type_count: int
+
+
+class TaxonomyConflictDetail(BaseModel):
+    code: str
+    message: str
+    item_type_count: int | None = None
+
+
+class TaxonomyConflictResponse(BaseModel):
+    detail: TaxonomyConflictDetail
+
+
 class TagOut(BaseModel):
     id: int
     name: str

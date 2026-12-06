@@ -1036,13 +1036,85 @@ button {
 .category-list li:first-child {
   border-top: 1px solid #ececf0;
 }
-.category-list svg {
+.category-list li > svg {
   flex: 0 0 auto;
   color: #6e6e73;
 }
 .category-list li span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.category-list li > .asset-menu-trigger {
+  margin-inline-start: auto;
+}
+.catalog-page .catalog-dialog > .catalog-taxonomy-form {
+  padding-block: 16px;
+}
+.catalog-page .catalog-taxonomy-form:has(> .catalog-taxonomy-copy) {
+  gap: 20px;
+}
+.catalog-page .catalog-taxonomy-copy + label {
+  gap: 8px;
+}
+.catalog-page .catalog-taxonomy-form:has(> .catalog-taxonomy-copy) > .dialog-actions {
+  padding-top: 4px;
+}
+@media (min-width: 601px) {
+  .catalog-page .catalog-dialog > .catalog-taxonomy-form:has(> .catalog-taxonomy-copy) {
+    padding-bottom: 24px;
+  }
+}
+.catalog-taxonomy-copy {
+  display: grid;
+  gap: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.catalog-taxonomy-copy p {
+  margin: 0;
+}
+.catalog-page .catalog-taxonomy-form :is(input, select, .dialog-actions > button) {
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  border-radius: 8px;
+}
+.catalog-page .catalog-taxonomy-form :is(input, select, button):focus-visible {
+  outline: 2px solid #0b57d0;
+  outline-offset: 2px;
+}
+.catalog-page .catalog-taxonomy-form .dialog-actions > button {
+  flex: 0 1 auto;
+  padding: 0.5rem 0.875rem;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.catalog-page
+  .catalog-taxonomy-form
+  .dialog-actions
+  > button:not(.primary-button, .catalog-taxonomy-delete) {
+  border: 1px solid #d0d0d5;
+  background: #f8fafc;
+  color: #334155;
+}
+.catalog-page
+  .catalog-taxonomy-form
+  .dialog-actions
+  > button:not(.primary-button, .catalog-taxonomy-delete):hover:enabled {
+  background: #e2e8f0;
+}
+.catalog-page .catalog-taxonomy-delete {
+  border: 1px solid #b91c1c;
+  background: #b91c1c;
+  color: #fff;
+}
+.catalog-page .catalog-taxonomy-delete:hover:enabled {
+  background: #991b1b;
+}
+.catalog-page .catalog-taxonomy-form .dialog-actions > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 .tag-list {
   display: flex;
@@ -1060,7 +1132,7 @@ button {
   border-radius: 999px;
   color: #444;
 }
-.tag-list li svg {
+.tag-list li > svg {
   flex: 0 0 auto;
   color: #6e6e73;
 }

@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from sqlalchemy import case, delete, func, select, text
+from sqlalchemy import case, delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
@@ -28,6 +28,7 @@ from app.catalog.schemas import (
     AssetStatusPatch,
     CatalogPage,
     CategoryOut,
+    CategoryUsageOut,
     InventoryCounts,
     InventoryItem,
     ItemTypeCreate,
@@ -49,6 +50,26 @@ class CatalogNotFound(LookupError):
 
 class CatalogConflict(Exception):
     """A catalog uniqueness or relational constraint conflict occurred."""
+
+
+class TaxonomyConflict(CatalogConflict):
+    def __init__(self, code: str, message: str, *, item_type_count: int | None = None):
+        super().__init__(message)
+        self.code = code
+        self.item_type_count = item_type_count
+
+
+class InvalidCategoryReplacement(ValueError):
+    """The source and replacement categories are the same."""
+
+
+def _lock_taxonomy(db: Session, provider_id: int) -> None:
+    # Two-key advisory namespace "L8TX", separate from reservation bigint advisory locks.
+    # Acquire before any item row writes; no provider row or asset lock is taken here.
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(:namespace, :provider_id)"),
+        {"namespace": 0x4C385458, "provider_id": provider_id},
+    )
 
 
 class AssetVersionConflict(CatalogConflict):
@@ -249,6 +270,7 @@ def _validate_references(
 
 
 def create_item_type(db: Session, *, provider_id: int, body: ItemTypeCreate) -> ItemTypeOut:
+    _lock_taxonomy(db, provider_id)
     _validate_references(
         db,
         provider_id=provider_id,
@@ -287,11 +309,14 @@ def update_item_type(
     item_type_id: int,
     changes: dict[str, object],
 ) -> ItemTypeOut:
+    _lock_taxonomy(db, provider_id)
     item_type = db.scalar(
-        select(ItemType).where(
+        select(ItemType)
+        .where(
             ItemType.provider_id == provider_id,
             ItemType.id == item_type_id,
         )
+        .execution_options(populate_existing=True)
     )
     if item_type is None:
         raise CatalogNotFound
@@ -361,16 +386,26 @@ def set_item_type_publication(
     return _item_type_out(item_type, tag_ids, quantity.get(item_type.id, 0), representative_id)
 
 
-def list_categories(db: Session, *, provider_id: int) -> list[CategoryOut]:
-    rows = db.scalars(
-        select(Category)
+def list_categories(db: Session, *, provider_id: int) -> list[CategoryUsageOut]:
+    usage = (
+        select(ItemType.category_id, func.count().label("item_type_count"))
+        .where(ItemType.provider_id == provider_id)
+        .group_by(ItemType.category_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(Category, func.coalesce(usage.c.item_type_count, 0))
+        .outerjoin(usage, usage.c.category_id == Category.id)
         .where(Category.provider_id == provider_id)
         .order_by(func.lower(Category.name), Category.id)
-    ).all()
-    return [CategoryOut(id=row.id, name=row.name) for row in rows]
+    )
+    return [
+        CategoryUsageOut(id=row.id, name=row.name, item_type_count=count) for row, count in rows
+    ]
 
 
 def create_category(db: Session, *, provider_id: int, name: str) -> CategoryOut:
+    _lock_taxonomy(db, provider_id)
     category = Category(provider_id=provider_id, name=name)
     db.add(category)
     _commit_change(db)
@@ -386,11 +421,72 @@ def list_tags(db: Session, *, provider_id: int) -> list[TagOut]:
 
 
 def create_tag(db: Session, *, provider_id: int, name: str) -> TagOut:
+    _lock_taxonomy(db, provider_id)
     tag = Tag(provider_id=provider_id, name=name)
     db.add(tag)
     _commit_change(db)
     db.refresh(tag)
     return TagOut(id=tag.id, name=tag.name)
+
+
+def _taxonomy_row[T: (Category, Tag)](
+    db: Session, model: type[T], provider_id: int, label_id: int
+) -> T:
+    row = db.scalar(
+        select(model)
+        .where(model.provider_id == provider_id, model.id == label_id)
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        raise CatalogNotFound
+    return row
+
+
+def rename_label(
+    db: Session, model: type[Category] | type[Tag], provider_id: int, label_id: int, name: str
+) -> CategoryOut | TagOut:
+    _lock_taxonomy(db, provider_id)
+    row = _taxonomy_row(db, model, provider_id, label_id)
+    row.name = name
+    try:
+        _commit_change(db)
+    except CatalogConflict as error:
+        raise TaxonomyConflict("duplicate_name", "This name is already in use.") from error
+    response = CategoryOut if isinstance(row, Category) else TagOut
+    return response(id=row.id, name=row.name)
+
+
+def delete_category(
+    db: Session, *, provider_id: int, category_id: int, replacement_category_id: int | None
+) -> None:
+    _lock_taxonomy(db, provider_id)
+    category = _taxonomy_row(db, Category, provider_id, category_id)
+    if replacement_category_id == category_id:
+        raise InvalidCategoryReplacement("Choose a different replacement category.")
+    matches = (ItemType.provider_id == provider_id, ItemType.category_id == category_id)
+    if replacement_category_id is None:
+        count = db.scalar(select(func.count()).select_from(ItemType).where(*matches))
+        if count:
+            raise TaxonomyConflict(
+                "category_in_use",
+                "Choose a replacement category before deleting this category.",
+                item_type_count=count,
+            )
+    else:
+        replacement = _taxonomy_row(db, Category, provider_id, replacement_category_id)
+        try:
+            db.execute(update(ItemType).where(*matches).values(category_id=replacement.id))
+        except IntegrityError as error:
+            db.rollback()
+            raise CatalogConflict from error
+    db.delete(category)
+    _commit_change(db)
+
+
+def delete_tag(db: Session, *, provider_id: int, tag_id: int) -> None:
+    _lock_taxonomy(db, provider_id)
+    db.delete(_taxonomy_row(db, Tag, provider_id, tag_id))
+    _commit_change(db)
 
 
 def _asset_loan_progress():

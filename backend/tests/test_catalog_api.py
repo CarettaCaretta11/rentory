@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import text
 
 from app.catalog.models import (
     Asset,
@@ -623,3 +624,101 @@ def test_inactive_provider_is_not_accessible(client, db, catalog_api_data):
     response = client.get(f"{API.format(provider_id=data['provider'].id)}/item-types")
 
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("role", ["admin", "operator"])
+@pytest.mark.parametrize("resource", ["categories", "tags"])
+def test_manage_taxonomy_labels(client, db, catalog_api_data, role, resource):
+    data = catalog_api_data
+    label = data["category"] if resource == "categories" else data["tag_a"]
+    url = f"{API.format(provider_id=data['provider'].id)}/{resource}/{label.id}"
+    assert client.patch(url, json={"name": "Renamed"}).status_code == 401
+    login(client, data["users"]["wrong_role"])
+    assert client.delete(url).status_code == 403
+    login(client, data["users"]["outsider"])
+    assert client.delete(url).status_code == 404
+    login(client, data["users"][role])
+    foreign = data["other_category"] if resource == "categories" else data["other_tag"]
+    assert client.delete(url.rsplit("/", 1)[0] + f"/{foreign.id}").status_code == 404
+    assert client.patch(url, json={"name": " "}).status_code == 422
+    assert client.patch(url, json={"name": "x" * 31}).status_code == 422
+    duplicate = client.post(url.rsplit("/", 1)[0], json={"name": "Reserved"})
+    assert duplicate.status_code == 201
+    assert (
+        client.patch(url, json={"name": " reserved "}).json()["detail"]["code"] == "duplicate_name"
+    )
+    assert client.patch(url, json={"name": "  Renamed  "}).json() == {
+        "id": label.id,
+        "name": "Renamed",
+    }
+    model = type(label)
+    assert client.delete(url).status_code == 204
+    assert db.get(model, label.id) is None
+
+
+def test_replace_used_category_and_unlink_tag(client, db, catalog_api_data):
+    data = catalog_api_data
+    provider_id = data["provider"].id
+    base = API.format(provider_id=provider_id)
+    login(client, data["users"]["admin"])
+    item = _item_type(data, is_public=True)
+    private_item = _item_type(data, name="Private tent")
+    db.add_all([item, private_item])
+    db.flush()
+    reservation = _reservation(db, data, item, data["users"]["admin"])
+    asset = _asset(item, "TENT-001")
+    db.add(asset)
+    original = data["category"].id
+    tag = data["tag_a"].id
+    db.add(ItemTypeTag(provider_id=provider_id, item_type_id=item.id, tag_id=tag))
+    db.flush()
+    [used] = client.get(f"{base}/categories").json()
+    assert used["item_type_count"] == 2
+    url = f"{base}/categories/{original}"
+    conflict = client.delete(url)
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["item_type_count"] == 2
+    assert client.delete(url, params={"replacement_category_id": original}).status_code == 422
+    foreign = data["other_category"].id
+    assert client.delete(url, params={"replacement_category_id": foreign}).status_code == 404
+    replacement = client.post(f"{base}/categories", json={"name": "Outdoor"}).json()["id"]
+    assert client.delete(url, params={"replacement_category_id": replacement}).status_code == 204
+    db.refresh(item)
+    db.refresh(private_item)
+    assert item.category_id == private_item.category_id == replacement
+    assert reservation.item_type_id == item.id
+    assert asset.item_type_id == item.id
+    browse = f"{base}/items"
+    data["provider"].is_public = True
+    db.flush()
+    assert [
+        row["id"] for row in client.get(browse, params={"category": replacement}).json()["items"]
+    ] == [item.id]
+    assert client.get(browse, params={"category": original}).json()["items"] == []
+    assert client.delete(f"{base}/tags/{tag}").status_code == 204
+    assert client.get(f"{base}/item-types/{item.id}").json()["tag_ids"] == []
+    assert client.get(browse, params={"tag": tag}).json()["items"] == []
+
+
+def test_category_replace_rolls_back_when_source_delete_fails(client, db, catalog_api_data):
+    data = catalog_api_data
+    login(client, data["users"]["admin"])
+    base = API.format(provider_id=data["provider"].id)
+    item = _item_type(data)
+    db.add(item)
+    db.flush()
+    original = data["category"].id
+    replacement = client.post(f"{base}/categories", json={"name": "Replacement"}).json()["id"]
+    # A second FK deliberately blocks deletion after the item update.
+    db.execute(text("CREATE TABLE l8_category_guard (id int REFERENCES categories(id))"))
+    db.execute(text("INSERT INTO l8_category_guard VALUES (:id)"), {"id": original})
+    db.commit()
+    assert (
+        client.delete(
+            f"{base}/categories/{original}", params={"replacement_category_id": replacement}
+        ).status_code
+        == 409
+    )
+    db.refresh(item)
+    assert item.category_id == original
+    assert db.get(Category, original) is not None

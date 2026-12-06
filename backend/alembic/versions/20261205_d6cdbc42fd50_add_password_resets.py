@@ -1,7 +1,7 @@
 """add password resets
 
 Revision ID: d6cdbc42fd50
-Revises: 3f44aef07741
+Revises: 9748e13a436c 
 Create Date: 2026-12-05 10:50:55.809490
 """
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "d6cdbc42fd50"
-down_revision: str | None = "3f44aef07741"
+down_revision: str | None = "9748e13a436c"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

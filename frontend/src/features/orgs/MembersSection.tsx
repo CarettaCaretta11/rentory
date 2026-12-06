@@ -19,6 +19,7 @@ import {
   type MemberRole,
 } from './members'
 import { useActiveOrg } from './orgScope'
+import { TransferOwnership } from './OwnershipSection'
 import { roleLabel, type Role } from './useMyOrgs'
 
 /**
@@ -119,6 +120,7 @@ export function MembersSection() {
       <MemberTable orgId={activeOrg.org.id} assignable={assignable} />
       <PendingInvitations orgId={activeOrg.org.id} assignable={assignable} />
       <InviteForm orgId={activeOrg.org.id} assignable={assignable} />
+      <TransferOwnership orgId={activeOrg.org.id} isOwner={activeOrg.role === 'owner'} />
     </section>
   )
 }
@@ -140,7 +142,11 @@ function MemberTable({ orgId, assignable }: { orgId: number; assignable: MemberR
       setStatus('')
       setError(e instanceof ReauthCancelled ? null : memberError(e, 'nothing was changed'))
     },
-    onSettled: () => refreshMembers(qc, orgId),
+    onSettled: () => {
+      refreshMembers(qc, orgId)
+      // Removing someone closes an ownership offer to them.
+      qc.invalidateQueries({ queryKey: ['org', orgId, 'ownership-transfer'] })
+    },
   })
 
   function onRole(m: Member, role: MemberRole) {

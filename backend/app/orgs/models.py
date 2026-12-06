@@ -246,3 +246,28 @@ class Invitation(Base):
 
     organization: Mapped[Organization] = relationship(lazy="raise")
     invited_by: Mapped["User | None"] = relationship(foreign_keys=[invited_by_id], lazy="raise")
+
+
+class OwnershipTransfer(Base):
+    """An Owner's offer to make another member the Owner (S7, ORG-MEMBER-05). The member accepts
+    within 7 days; the old Owner then becomes an Admin. One pending offer per organization.
+    """
+
+    __tablename__ = "ownership_transfers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    from_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    to_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )  # cancelled/declined
+
+    organization: Mapped[Organization] = relationship(lazy="raise")
+    from_user: Mapped["User | None"] = relationship(foreign_keys=[from_user_id], lazy="raise")
+    to_user: Mapped["User"] = relationship(foreign_keys=[to_user_id], lazy="raise")

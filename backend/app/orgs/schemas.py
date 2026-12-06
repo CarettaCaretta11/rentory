@@ -203,6 +203,32 @@ class InvitationForMe(BaseModel):
     expires_at: datetime
 
 
+# --- Ownership transfer (S7: ORG-MEMBER-05) ---------------------------------------------------
+
+
+class OwnershipOffer(BaseModel):
+    user_id: int
+
+
+class OwnershipTransferOut(BaseModel):
+    """The organization's pending offer, as its Owner and Admins see it."""
+
+    id: int
+    to_user_id: int
+    to_name: str
+    created_at: datetime
+    expires_at: datetime
+
+
+class OwnershipOfferForMe(BaseModel):
+    """A pending offer to make the logged-in user the Owner."""
+
+    id: int
+    org: OrgOut
+    from_name: str | None
+    expires_at: datetime
+
+
 # --- Bookmarks (S9: ORG-BOOKMARK-01..06, BR-BOOKMARK-01) ------------------------------------
 
 BOOKMARK_LIMIT = 200  # per borrower organization, across all providers

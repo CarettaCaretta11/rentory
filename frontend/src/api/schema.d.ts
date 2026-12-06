@@ -410,6 +410,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/ownership-transfers/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ownership Offers For Me */
+        get: operations["ownership_offers_for_me_api_v1_orgs_ownership_transfers_mine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/ownership-transfers/{transfer_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Ownership
+         * @description Needs re-auth (action org.owner.accept, target the offer id). The previous Owner becomes
+         *     an Admin. 409 if the offer is no longer pending, the organization isn't active, or the
+         *     person who offered it is no longer the Owner.
+         */
+        post: operations["accept_ownership_api_v1_orgs_ownership_transfers__transfer_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/ownership-transfers/{transfer_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline Ownership */
+        post: operations["decline_ownership_api_v1_orgs_ownership_transfers__transfer_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/members": {
         parameters: {
             query?: never;
@@ -484,6 +540,45 @@ export interface paths {
         put?: never;
         /** Cancel Invite */
         post: operations["cancel_invite_api_v1_orgs__org_id__invitations__invitation_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/ownership-transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ownership Transfer */
+        get: operations["ownership_transfer_api_v1_orgs__org_id__ownership_transfer_get"];
+        put?: never;
+        /**
+         * Offer Ownership Route
+         * @description Needs re-auth (action org.owner.transfer, target "<org id>:<user id>"). Replaces any
+         *     pending offer.
+         */
+        post: operations["offer_ownership_route_api_v1_orgs__org_id__ownership_transfer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/ownership-transfer/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Ownership Offer */
+        post: operations["cancel_ownership_offer_api_v1_orgs__org_id__ownership_transfer_cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2816,6 +2911,49 @@ export interface components {
             name: string;
             kind: components["schemas"]["OrgKind"];
         };
+        /** OwnershipOffer */
+        OwnershipOffer: {
+            /** User Id */
+            user_id: number;
+        };
+        /**
+         * OwnershipOfferForMe
+         * @description A pending offer to make the logged-in user the Owner.
+         */
+        OwnershipOfferForMe: {
+            /** Id */
+            id: number;
+            org: components["schemas"]["OrgOut"];
+            /** From Name */
+            from_name: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /**
+         * OwnershipTransferOut
+         * @description The organization's pending offer, as its Owner and Admins see it.
+         */
+        OwnershipTransferOut: {
+            /** Id */
+            id: number;
+            /** To User Id */
+            to_user_id: number;
+            /** To Name */
+            to_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
         /** PasswordChangeIn */
         PasswordChangeIn: {
             /** New Password */
@@ -3993,6 +4131,86 @@ export interface operations {
             };
         };
     };
+    ownership_offers_for_me_api_v1_orgs_ownership_transfers_mine_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipOfferForMe"][];
+                };
+            };
+        };
+    };
+    accept_ownership_api_v1_orgs_ownership_transfers__transfer_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transfer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyOrgOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_ownership_api_v1_orgs_ownership_transfers__transfer_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transfer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     members_api_v1_orgs__org_id__members_get: {
         parameters: {
             query?: never;
@@ -4163,6 +4381,101 @@ export interface operations {
             path: {
                 org_id: number;
                 invitation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ownership_transfer_api_v1_orgs__org_id__ownership_transfer_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipTransferOut"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offer_ownership_route_api_v1_orgs__org_id__ownership_transfer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnershipOffer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipTransferOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_ownership_offer_api_v1_orgs__org_id__ownership_transfer_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
             };
             cookie?: never;
         };

@@ -221,3 +221,53 @@ class Bookmark(Base):
     item_type_id: Mapped[int] = mapped_column(ForeignKey("item_types.id", ondelete="CASCADE"))
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Invitation(Base):
+    """An invitation to join a group organization (S3, BR-ORG-03). Tied to an email, an
+    organization and a role; accepted once, within 7 days, by the account with that email.
+    Reissuing to the same email revokes the previous one.
+    """
+
+    __tablename__ = "invitations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    email: Mapped[str] = mapped_column(String(254), index=True)  # normalized
+    role: Mapped[Role] = mapped_column(str_enum(Role))
+    invited_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    accepted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    organization: Mapped[Organization] = relationship(lazy="raise")
+    invited_by: Mapped["User | None"] = relationship(foreign_keys=[invited_by_id], lazy="raise")
+
+
+class OwnershipTransfer(Base):
+    """An Owner's offer to make another member the Owner (S7, ORG-MEMBER-05). The member accepts
+    within 7 days; the old Owner then becomes an Admin. One pending offer per organization.
+    """
+
+    __tablename__ = "ownership_transfers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    from_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    to_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )  # cancelled/declined
+
+    organization: Mapped[Organization] = relationship(lazy="raise")
+    from_user: Mapped["User | None"] = relationship(foreign_keys=[from_user_id], lazy="raise")
+    to_user: Mapped["User"] = relationship(foreign_keys=[to_user_id], lazy="raise")

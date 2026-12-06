@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.auth.deps import CurrentUser
 from app.catalog import service
+from app.catalog.models import Category, Tag
 from app.catalog.photo_router import router as photo_router
 from app.catalog.schemas import (
     AssetBatch,
@@ -19,6 +20,7 @@ from app.catalog.schemas import (
     CatalogPage,
     CategoryCreate,
     CategoryOut,
+    CategoryUsageOut,
     InventoryItem,
     ItemTypeCreate,
     ItemTypeOut,
@@ -27,6 +29,8 @@ from app.catalog.schemas import (
     PublicationUpdate,
     TagCreate,
     TagOut,
+    TaxonomyConflictDetail,
+    TaxonomyConflictResponse,
 )
 from app.core.db import DbSession
 from app.orgs.deps import require_provider_role
@@ -38,6 +42,9 @@ ProviderAccess = Annotated[Membership, Depends(require_provider_role())]
 PositivePathId = Annotated[int, Path(gt=0)]
 PageNumber = Annotated[int, Query(ge=1)]
 VERSION_CONFLICT = {409: {"model": AssetConflictResponse, "description": "Stale asset version"}}
+TAXONOMY_CONFLICT = {
+    409: {"model": TaxonomyConflictResponse, "description": "Category or tag conflict"}
+}
 
 
 def _raise_catalog_error(error: Exception) -> None:
@@ -46,6 +53,22 @@ def _raise_catalog_error(error: Exception) -> None:
     if isinstance(error, service.AssetVersionConflict):
         detail = AssetConflictDetail(current=error.current).model_dump(mode="json")
         raise HTTPException(status.HTTP_409_CONFLICT, detail) from None
+    if isinstance(error, service.TaxonomyConflict):
+        detail = TaxonomyConflictDetail(
+            code=error.code, message=str(error), item_type_count=error.item_type_count
+        )
+        raise HTTPException(409, detail.model_dump(exclude_none=True)) from None
+    if isinstance(error, service.InvalidCategoryReplacement):
+        raise HTTPException(
+            422,
+            [
+                {
+                    "loc": ["query", "replacement_category_id"],
+                    "msg": str(error),
+                    "type": "value_error",
+                }
+            ],
+        ) from None
     if isinstance(error, service.CatalogConflict):
         raise HTTPException(status.HTTP_409_CONFLICT, "Catalog data conflict") from None
     raise error
@@ -132,12 +155,12 @@ def update_item_type_publication(
         _raise_catalog_error(error)
 
 
-@router.get("/{provider_id}/categories", response_model=list[CategoryOut])
+@router.get("/{provider_id}/categories", response_model=list[CategoryUsageOut])
 def list_categories(
     provider_id: PositivePathId,
     _access: ProviderAccess,
     db: DbSession,
-) -> list[CategoryOut]:
+) -> list[CategoryUsageOut]:
     return service.list_categories(db, provider_id=provider_id)
 
 
@@ -155,6 +178,49 @@ def create_category(
     try:
         return service.create_category(db, provider_id=provider_id, name=body.name)
     except (service.CatalogNotFound, service.CatalogConflict) as error:
+        _raise_catalog_error(error)
+
+
+@router.patch(
+    "/{provider_id}/categories/{category_id}",
+    response_model=CategoryOut,
+    responses=TAXONOMY_CONFLICT,
+)
+def rename_category(
+    provider_id: PositivePathId,
+    category_id: PositivePathId,
+    body: CategoryCreate,
+    _access: ProviderAccess,
+    db: DbSession,
+):
+    try:
+        return service.rename_label(db, Category, provider_id, category_id, body.name)
+    except (service.CatalogNotFound, service.CatalogConflict) as error:
+        _raise_catalog_error(error)
+
+
+@router.delete(
+    "/{provider_id}/categories/{category_id}", status_code=204, responses=TAXONOMY_CONFLICT
+)
+def delete_category(
+    provider_id: PositivePathId,
+    category_id: PositivePathId,
+    _access: ProviderAccess,
+    db: DbSession,
+    replacement_category_id: Annotated[int | None, Query(gt=0)] = None,
+) -> None:
+    try:
+        service.delete_category(
+            db,
+            provider_id=provider_id,
+            category_id=category_id,
+            replacement_category_id=replacement_category_id,
+        )
+    except (
+        service.CatalogNotFound,
+        service.CatalogConflict,
+        service.InvalidCategoryReplacement,
+    ) as error:
         _raise_catalog_error(error)
 
 
@@ -180,6 +246,33 @@ def create_tag(
 ) -> TagOut:
     try:
         return service.create_tag(db, provider_id=provider_id, name=body.name)
+    except (service.CatalogNotFound, service.CatalogConflict) as error:
+        _raise_catalog_error(error)
+
+
+@router.patch("/{provider_id}/tags/{tag_id}", response_model=TagOut, responses=TAXONOMY_CONFLICT)
+def rename_tag(
+    provider_id: PositivePathId,
+    tag_id: PositivePathId,
+    body: TagCreate,
+    _access: ProviderAccess,
+    db: DbSession,
+):
+    try:
+        return service.rename_label(db, Tag, provider_id, tag_id, body.name)
+    except (service.CatalogNotFound, service.CatalogConflict) as error:
+        _raise_catalog_error(error)
+
+
+@router.delete("/{provider_id}/tags/{tag_id}", status_code=204, responses=TAXONOMY_CONFLICT)
+def delete_tag(
+    provider_id: PositivePathId,
+    tag_id: PositivePathId,
+    _access: ProviderAccess,
+    db: DbSession,
+) -> None:
+    try:
+        service.delete_tag(db, provider_id=provider_id, tag_id=tag_id)
     except (service.CatalogNotFound, service.CatalogConflict) as error:
         _raise_catalog_error(error)
 

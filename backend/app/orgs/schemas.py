@@ -159,6 +159,76 @@ class StaffRoleChange(BaseModel):
     role: ProviderRole
 
 
+# --- Members and invitations (S3: ORG-MEMBER-01..04/06/09, BR-ORG-03, BR-ACCESS-01) -----------
+
+# Owner is only gained by an ownership transfer (S7), never by invitation or role change.
+MemberRole = Literal[Role.ADMIN, Role.EDITOR, Role.VIEWER]
+
+
+class Member(BaseModel):
+    user_id: int
+    name: str
+    email: str
+    role: Role
+    since: datetime
+
+
+class MemberRoleChange(BaseModel):
+    role: MemberRole
+
+
+class InvitationCreate(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    role: MemberRole
+
+
+class InvitationOut(BaseModel):
+    """A pending invitation, as the organization's Owner and Admins see it."""
+
+    id: int
+    email: str
+    role: Role
+    invited_by: str | None  # None if the inviter's account was deleted
+    created_at: datetime
+    expires_at: datetime
+
+
+class InvitationForMe(BaseModel):
+    """A pending invitation for the logged-in account's email."""
+
+    id: int
+    org: OrgOut
+    role: Role
+    invited_by: str | None
+    expires_at: datetime
+
+
+# --- Ownership transfer (S7: ORG-MEMBER-05) ---------------------------------------------------
+
+
+class OwnershipOffer(BaseModel):
+    user_id: int
+
+
+class OwnershipTransferOut(BaseModel):
+    """The organization's pending offer, as its Owner and Admins see it."""
+
+    id: int
+    to_user_id: int
+    to_name: str
+    created_at: datetime
+    expires_at: datetime
+
+
+class OwnershipOfferForMe(BaseModel):
+    """A pending offer to make the logged-in user the Owner."""
+
+    id: int
+    org: OrgOut
+    from_name: str | None
+    expires_at: datetime
+
+
 # --- Bookmarks (S9: ORG-BOOKMARK-01..06, BR-BOOKMARK-01) ------------------------------------
 
 BOOKMARK_LIMIT = 200  # per borrower organization, across all providers

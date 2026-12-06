@@ -10,7 +10,7 @@ import { STATE, messageOf, thumb } from './shared'
 /**
  * M8: history with filters (LOAN-HISTORY-01..05). /history is the active org's (client QA #6),
  * /operator/:providerId/history the provider's. Opening a row shows every event in order and
- * how each unit came back. Owner: Minh.
+ * how each unit came back. M12: the searched list as a CSV file (LOAN-HISTORY-06). Owner: Minh.
  */
 
 type Row = components['schemas']['HistoryRow']
@@ -129,7 +129,7 @@ function Entry({
 
 export default function HistoryPage() {
   const providerId = Number(useParams().providerId ?? 0)
-  const { activeOrg, canBorrow, providerMemberships } = useActiveOrg()
+  const { activeOrg, role, canBorrow, providerMemberships } = useActiveOrg()
   const orgId = activeOrg?.org.id ?? 0
   const base = providerId ? `/providers/${providerId}` : `/orgs/${orgId}`
   const keyOf = (...rest: unknown[]) =>
@@ -137,6 +137,8 @@ export default function HistoryPage() {
 
   const [form, setForm] = useState(EMPTY)
   const [query, setQuery] = useState({ ...EMPTY, page: 1 })
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
   const params = new URLSearchParams(
     Object.entries(query)
       .filter(([, v]) => v !== '')
@@ -166,6 +168,25 @@ export default function HistoryPage() {
   function search(e: FormEvent) {
     e.preventDefault()
     setQuery({ ...form, page: 1 })
+  }
+  // BR-LOAN-03: operators, Owners and Admins. The server checks too.
+  const canExport = providerId > 0 || role === 'owner' || role === 'admin'
+  async function download() {
+    setExporting(true)
+    setExportError('')
+    try {
+      const text = await api.get<string>(`${base}/history.csv?${params}`)
+      const a = document.createElement('a')
+      // reading the text drops the server's BOM; put it back so Excel reads Korean names
+      a.href = URL.createObjectURL(new Blob(['﻿', text], { type: 'text/csv' }))
+      a.download = 'history.csv'
+      a.click()
+      URL.revokeObjectURL(a.href)
+    } catch (err) {
+      setExportError(messageOf(err))
+    } finally {
+      setExporting(false)
+    }
   }
   const field = (key: keyof typeof EMPTY) => ({
     value: form[key],
@@ -201,7 +222,13 @@ export default function HistoryPage() {
         </label>
         <div className="actions">
           <button type="submit">Search</button>
+          {canExport && (
+            <button type="button" disabled={exporting} onClick={download}>
+              {exporting ? 'Preparing…' : 'Download CSV'}
+            </button>
+          )}
         </div>
+        {exportError && <p className="error">{exportError}</p>}
       </form>
 
       {rows.isPending ? (

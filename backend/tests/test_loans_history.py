@@ -1,12 +1,16 @@
-"""M8: history with filters, and the event timeline (LOAN-HISTORY-01..05, BR-LOAN-03)."""
+"""M8: history with filters, and the event timeline (LOAN-HISTORY-01..05, BR-LOAN-03).
+M12: the CSV export (LOAN-HISTORY-06)."""
 
+import csv
+import io
 from datetime import datetime, time, timedelta
 
 from sqlalchemy import select
 
 from app.core.time import KST, to_kst, utcnow
+from app.loans import history
 from app.loans.state import AssetProgress
-from app.orgs.models import Role
+from app.orgs.models import Membership, Role
 from app.reservations.models import ReservationAsset
 from tests import test_loans_inspection as m5
 from tests.conftest import login
@@ -97,3 +101,50 @@ def test_list_and_filters(client, db, make_user, s):
     _join(db, viewer, s["club"], Role.VIEWER)
     login(client, viewer)
     assert client.get(mine).status_code == 403  # BR-ACCESS-01: Lull's basic list instead
+
+
+def _csv(client, url, **query):
+    res = client.get(url, params=query)
+    assert res.status_code == 200, res.text
+    assert res.headers["content-type"] == "text/csv; charset=utf-8"  # INT-COMM-07
+    assert res.text.startswith("\ufeff")  # so Excel reads Korean names
+    return list(csv.reader(io.StringIO(res.text[1:])))
+
+
+def test_csv_export(client, db, monkeypatch, s):  # LOAN-HISTORY-06, BR-LOAN-03
+    r = s["r"]
+    r.item_name_snapshot = '=HYPERLINK("http://x")'
+    db.flush()
+    ops = f"/api/v1/providers/{s['provider'].id}/history.csv"
+    head, row = _csv(client, ops)
+    assert head == [
+        "Number",
+        "Borrower",
+        "Item",
+        "Quantity",
+        "Start (KST)",
+        "End (KST)",
+        "Status",
+        "Overdue",
+    ]
+    kst = [f"{to_kst(t):%Y-%m-%d %H:%M}" for t in (r.start_at, r.end_at)]
+    # a name starting with "=" is kept as text, not run as a formula
+    assert row[:6] == [r.number, "Hiking Club", "'" + r.item_name_snapshot, str(r.quantity), *kst]
+    assert row[6:] == ["on loan", "no"]
+    assert len(_csv(client, ops, status="returned")) == 1  # the filters apply: header only
+
+    with monkeypatch.context() as m:
+        m.setattr(history, "EXPORT_LIMIT", 0)
+        res = client.get(ops)
+        assert res.status_code == 422 and "Narrow the date range" in res.text
+
+    login(client, s["applicant"])
+    mine = f"/api/v1/orgs/{s['club'].id}/history.csv"
+    assert client.get(mine).status_code == 403  # Editors can't export
+    q = select(Membership).where(
+        Membership.user_id == s["applicant"].id, Membership.organization_id == s["club"].id
+    )
+    db.scalar(q).role = Role.ADMIN
+    db.flush()
+    assert _csv(client, mine)[1][1] == "Clubs Union"
+    assert client.get(ops).status_code == 404  # not an operator there

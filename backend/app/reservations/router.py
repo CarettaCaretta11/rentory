@@ -9,10 +9,13 @@ from app.orgs.deps import require_org_role
 from app.orgs.models import CAN_BORROW, Membership
 from app.reservations import borrower as borrower_reads
 from app.reservations import creation
+from app.reservations import person_in_charge as charge
 from app.reservations.options import reservation_options
 from app.reservations.schemas import (
     BorrowerReservationDetail,
     BorrowerReservationPage,
+    ChargeCandidate,
+    PersonInChargeIn,
     ReservationAccessErrorResponse,
     ReservationConflictResponse,
     ReservationCreate,
@@ -166,3 +169,32 @@ def cancel_reservation(
         db.rollback()
         raise
     return result
+
+
+@router.get(
+    "/orgs/{org_id}/reservations/{reservation_ref}/person-in-charge/candidates",
+    responses=_READ_ERRORS,
+)
+def person_in_charge_candidates(
+    org_id: OrgId, reservation_ref: ReservationRef, member: Borrower, db: DbSession
+) -> list[ChargeCandidate]:
+    """L10: the active Owners, Admins and Editors who can be put in charge."""
+    return charge.candidates(db, member, reservation_ref)
+
+
+@router.put(
+    "/orgs/{org_id}/reservations/{reservation_ref}/person-in-charge",
+    responses={**_READ_ERRORS, 409: _ERROR_RESPONSES[409]},
+)
+def change_person_in_charge(
+    org_id: OrgId,
+    reservation_ref: ReservationRef,
+    data: PersonInChargeIn,
+    member: Borrower,
+    db: DbSession,
+) -> BorrowerReservationDetail:
+    """L10 (RES-REQUEST-08, BR-RES-03): the Owner, an Admin or the current person in charge
+    hands an open reservation to another active editing member. Recorded and notified."""
+    r = charge.change_person_in_charge(db, member, reservation_ref, data.user_id)
+    db.commit()
+    return borrower_reads.get_reservation(db, member, str(r.id))

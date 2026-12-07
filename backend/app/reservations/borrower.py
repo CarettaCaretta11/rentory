@@ -152,10 +152,16 @@ def _find_reservation(
     return db.scalar(query)
 
 
-def _borrower_detail(db: Session, row: Reservation, now: datetime) -> BorrowerReservationDetail:
+def _borrower_detail(
+    db: Session, row: Reservation, now: datetime, membership: Membership
+) -> BorrowerReservationDetail:
+    from app.reservations.person_in_charge import can_change  # avoid an import cycle
+
     return BorrowerReservationDetail(
         **_borrower_summary(row, now).model_dump(),
         purpose=row.purpose,
+        person_in_charge_id=row.person_in_charge_id,
+        can_change_person_in_charge=can_change(membership, row),
         person_in_charge_name=db.scalar(
             select(User.name).where(User.id == row.person_in_charge_id)
         ),
@@ -173,7 +179,7 @@ def get_reservation(
         return None
     if membership.role not in CAN_BORROW:
         return _viewer_summary(row)
-    return _borrower_detail(db, row, utcnow())
+    return _borrower_detail(db, row, utcnow(), membership)
 
 
 def cancel_reservation(
@@ -199,4 +205,4 @@ def cancel_reservation(
             title=f"Reservation {row.number} was cancelled",
             link=f"/reservations/{row.id}",
         )
-    return _borrower_detail(db, row, now)
+    return _borrower_detail(db, row, now, membership)

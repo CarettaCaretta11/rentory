@@ -13,6 +13,7 @@ import {
   type BorrowerBooking,
   type ReservationDetail,
 } from './borrowerReservations'
+import PersonInChargeControl from './PersonInChargeControl'
 import ReservationStatusPill from './ReservationStatusPill'
 import './BorrowerReservations.css'
 
@@ -20,7 +21,15 @@ function KstTime({ value }: { value: string }) {
   return <time dateTime={value}>{formatKst(value)} KST</time>
 }
 
-function BookingDetails({ reservation }: { reservation: BorrowerBooking }) {
+function BookingDetails({
+  reservation,
+  orgId,
+  path,
+}: {
+  reservation: BorrowerBooking
+  orgId: number
+  path: string
+}) {
   const counter = reservation.counter_at_booking
   return (
     <section className="card borrower-reservation-details" aria-labelledby="booking-details">
@@ -29,7 +38,10 @@ function BookingDetails({ reservation }: { reservation: BorrowerBooking }) {
         <dt>Purpose</dt>
         <dd>{reservation.purpose}</dd>
         <dt>Person in charge</dt>
-        <dd>{reservation.person_in_charge_name ?? 'Unavailable'}</dd>
+        <dd>
+          {reservation.person_in_charge_name ?? 'Unavailable'}{' '}
+          <PersonInChargeControl orgId={orgId} path={path} reservation={reservation} />
+        </dd>
         <dt>Approval deadline</dt>
         <dd>
           <KstTime value={reservation.approval_deadline} />
@@ -212,7 +224,7 @@ function ReservationDetails({
               </dd>
             </dl>
           </section>
-          {borrowable && <BookingDetails reservation={borrowable} />}
+          {borrowable && <BookingDetails reservation={borrowable} orgId={orgId} path={path} />}
           {(borrowable?.can_cancel || canReturn) && (
             <section className="borrower-reservation-actions" aria-label="Borrower actions">
               {canReturn && (

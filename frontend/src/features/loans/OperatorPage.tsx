@@ -135,7 +135,7 @@ export default function OperatorPage() {
       <header className="operator-heading">
         <h1>Operator tasks</h1>
         <Link className="text-button" to={`/operator/${providerId}/history`}>
-          History
+          All reservations
         </Link>
       </header>
       {providerMemberships.length > 1 && (

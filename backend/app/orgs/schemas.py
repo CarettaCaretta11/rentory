@@ -262,6 +262,33 @@ class BookmarkPage(BaseModel):
     limit: int
 
 
+# --- Termination (S8: BR-ORG-01, ORG-MANAGE-07, ORG-PROVIDER-07) -----------------------------
+
+
+class TerminationCheck(BaseModel):
+    # Loans unresolved after pickup: termination is refused while any is listed (BR-ORG-01).
+    blocking: list[str]
+    # Reservations before pickup that termination cancels, releasing their units.
+    will_cancel: list[str]
+
+
+class TerminationIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+    confirm_name: str = Field(max_length=50)  # must match the organization's name
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise PydanticCustomError("reason_blank", "Give a reason (1-500 characters).")
+        return v
+
+
+class TerminationOut(BaseModel):
+    cancelled: list[str]
+
+
 class CounterUpdate(BaseModel):
     place_name: _trimmed_text(100)
     location_guidance: _trimmed_text(200)

@@ -12,6 +12,7 @@ import { formatKst } from './applications'
 import { CounterSection } from './CounterSection'
 import { ClosureDaysSection, VisibilitySection } from './ProviderSettingsSections'
 import { StaffSection } from './StaffSection'
+import { CloseOrganization } from './CloseOrganization'
 import { useUnsavedChangesGuard } from './leaveGuard'
 import {
   changedFields,
@@ -141,6 +142,7 @@ function PolicyScreen(props: {
           <CounterSection providerId={org.id} canEdit={canEdit} onDirtyChange={setCounterDirty} />
           <ClosureDaysSection providerId={org.id} canEdit={canEdit} />
           <StaffSection providerId={org.id} canEdit={canEdit} />
+          {canEdit && <CloseOrganization kind="provider" orgId={org.id} name={org.name} />}
           {policy.isPending && <p>Loading the policy…</p>}
           {policy.isError && (
             <div className="policy-callout policy-callout-error" role="alert">

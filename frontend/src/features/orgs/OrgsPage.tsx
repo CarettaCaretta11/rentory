@@ -1,5 +1,5 @@
 import { ApplyForOrgForm, MyApplications } from './ApplicationsSection'
-import { InvitationsForMe, MembersSection } from './MembersSection'
+import { CloseGroupSection, InvitationsForMe, MembersSection } from './MembersSection'
 import { OwnershipOffersForMe } from './OwnershipSection'
 import { useActiveOrg } from './orgScope'
 import { roleLabel, type MyOrg } from './useMyOrgs'
@@ -37,6 +37,7 @@ export default function OrgsPage() {
         </>
       )}
       <MembersSection />
+      <CloseGroupSection />
       <MyApplications />
       <ApplyForOrgForm />
     </div>

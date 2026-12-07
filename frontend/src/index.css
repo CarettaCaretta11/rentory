@@ -1,14 +1,33 @@
-/* Minimal base styles. Pick a UI library as a team (see README) before building real screens. */
+/* Design tokens. The blue is the catalog's (#174b91); the rest are neutrals and state colors. */
 :root {
+  --ink: #1d1d1f;
+  --ink-2: #5f5f66;
+  --line: #e2e2e8;
+  --line-strong: #c9c9d0;
+  --surface: #fff;
+  --bg: #f6f6f8;
+  --accent: #174b91;
+  --accent-hover: #103d79;
+  --accent-soft: #e9eff9;
+  --accent-ink: #173f7c;
+  --danger: #b3261e;
+  --ok: #1e6b35;
+  --warn: #8a5300;
+  --focus: #174b91;
+  --radius: 8px;
+  --sidebar: 224px;
+  --tabbar: 64px;
+
   font-family:
     system-ui,
     -apple-system,
     'Segoe UI',
     'Noto Sans KR',
     sans-serif;
-  color: #1d1d1f;
-  background: #f7f7f8;
+  color: var(--ink);
+  background: var(--bg);
   line-height: 1.5;
+  accent-color: var(--accent);
 }
 * {
   box-sizing: border-box;
@@ -23,49 +42,388 @@ button {
   font: inherit;
   cursor: pointer;
 }
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
 
-.topbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 24px;
-  background: #fff;
-  border-bottom: 1px solid #e5e5ea;
-}
-.topbar nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.topbar nav a {
-  text-decoration: none;
-  color: #555;
-}
-.topbar nav a.active {
-  color: #000;
+/* Default controls (UI-GENERAL-03). :where() keeps these at zero specificity, so any styled
+   class wins. A button without a class is a secondary action; a submit button is the primary.
+   The containers listed style their own bare buttons. */
+:where(
+  button:not(
+    [class],
+    :is(
+        .list,
+        .catalog-tabs,
+        .catalog-picker-chips,
+        .asset-action-menu,
+        .catalog-photo-toolbar,
+        .catalog-photo-preview,
+        .catalog-lightbox-navigation,
+        .dialog-actions
+      )
+      button
+  )
+) {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--accent);
   font-weight: 600;
+  line-height: 1.25;
+
+  &:hover:enabled {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  &[type='submit'] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+  &[type='submit']:hover:enabled {
+    border-color: var(--accent-hover);
+    background: var(--accent-hover);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+:where(
+  input:not([type='checkbox'], [type='radio'], [type='file'], [type='range']),
+  select,
+  textarea
+) {
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+:where(fieldset) {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+:where(legend) {
+  padding: 0 4px;
+  font-weight: 600;
+}
+/* A checkbox choice inside a group is a chip big enough to tap. */
+:where(fieldset label:not([class], .browse-tag-popover label):has(> input[type='checkbox'])) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin: 4px 8px 0 0;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+}
+:where(
+  fieldset label:not([class], .browse-tag-popover label):has(> input[type='checkbox']:checked)
+) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+input[type='file'] {
+  max-width: 100%;
+}
+::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+:where(dialog) {
+  max-width: calc(100vw - 32px);
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  box-shadow: 0 18px 60px #0003;
+}
+:where(dialog)::backdrop {
+  background: #11182766;
+}
+:where(input:disabled, input[readonly], select:disabled, textarea:disabled, textarea[readonly]) {
+  background: #f0f0f3;
+  color: var(--ink-2);
+}
+:where(textarea) {
+  min-height: 80px;
+}
+:where(input:hover:enabled, select:hover:enabled, textarea:hover:enabled) {
+  border-color: #8e8e96;
+}
+
+/* App shell (layout/AppLayout). Phone: short header, bottom tab bar. Tablet up: side bar. */
+.app {
+  min-height: 100vh;
+}
+.sidebar {
+  display: none;
 }
 .brand {
   font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  color: var(--accent);
+}
+.topbar {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 .context {
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-left: auto;
+  min-width: 0;
 }
-.user {
+.bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px -6px 0;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+.bell:hover {
+  background: var(--bg);
+}
+.bell.active {
+  color: var(--accent);
+}
+.bell .badge {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  margin: 0;
+}
+.main-column {
+  min-width: 0;
+}
+.tabbar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: calc(var(--tabbar) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.tab-link {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.tab-link span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-link.active {
+  color: var(--accent);
+  font-weight: 700;
+}
+.tab-link.active svg {
+  stroke-width: 2.2;
+}
+.side-link {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  text-align: left;
+  text-decoration: none;
+}
+.side-link svg {
+  flex: none;
+}
+.side-link span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-link:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
+.side-link.active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.side-link .badge {
+  margin-left: auto;
+}
+.more-sheet {
+  width: 100%;
+  max-width: 100%;
+  margin: auto 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px 14px 0 0;
+  background: var(--surface);
+  color: inherit;
+}
+.more-sheet::backdrop {
+  background: #11182766;
+}
+.more-sheet-body {
+  display: grid;
+  gap: 2px;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+}
+.more-sheet .side-link {
+  min-height: 48px;
+}
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 20px 16px calc(var(--tabbar) + 24px);
+}
+@media (max-width: 767px) {
+  :root {
+    scroll-padding-bottom: calc(var(--tabbar) + 16px);
+  }
+}
+@media (min-width: 768px) {
+  .app {
+    background: linear-gradient(
+      to right,
+      var(--surface) calc(var(--sidebar) - 1px),
+      var(--line) 0 var(--sidebar),
+      transparent 0
+    );
+    display: grid;
+    grid-template-columns: var(--sidebar) minmax(0, 1fr);
+  }
+  .sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    height: 100vh;
+    padding: 18px 12px 12px;
+    overflow-y: auto;
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+  }
+  .sidebar .brand {
+    padding: 0 12px;
+  }
+  .side-nav {
+    display: grid;
+    gap: 2px;
+  }
+  .side-nav hr {
+    width: 100%;
+    margin: 8px 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .side-foot {
+    display: grid;
+    gap: 2px;
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .topbar {
+    display: flex;
+    justify-content: flex-end;
+    padding: 10px 24px;
+  }
+  .topbar .brand,
+  .bell,
+  .tabbar,
+  .more-sheet {
+    display: none;
+  }
+  .page {
+    padding: 24px 24px 48px;
+  }
 }
 .pill {
-  white-space: nowrap;
-  padding: 2px 10px;
-  border: 1px solid #d0d0d5;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
-  font-size: 13px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+a.pill:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.pill strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
 }
 .badge {
   margin-left: 8px;
@@ -74,10 +432,21 @@ button {
   background: #e7f1fb;
   font-size: 12px;
 }
-.page {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 24px;
+:is(.bell, .side-link) .badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+/* Some pages wrap themselves in .page inside the shell's .page: keep only the width limit. */
+.page .page {
+  margin: 0;
+  padding: 0;
 }
 .page.narrow {
   max-width: 480px;
@@ -105,8 +474,12 @@ button {
 .link {
   background: none;
   border: none;
-  color: #0b57d0;
+  color: var(--accent);
   padding: 0;
+  text-underline-offset: 3px;
+}
+.link:hover:enabled {
+  text-decoration: underline;
 }
 .muted {
   color: #6e6e73;
@@ -115,10 +488,15 @@ button {
   color: #c5221f;
 }
 .pill-select {
+  min-width: 0;
+  padding: 0 2px;
+  max-width: 100%;
   border: none;
   background: transparent;
+  color: var(--ink);
   font: inherit;
   font-weight: 600;
+  text-overflow: ellipsis;
 }
 .list button.link {
   width: auto;
@@ -917,26 +1295,37 @@ button {
   gap: 12px;
   margin-top: 18px;
 }
-:is(.catalog-page, .reservation-receipt) .primary-button {
+.primary-button,
+.text-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border: 1px solid #174b91;
-  border-radius: 5px;
-  background: #174b91;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
   color: #fff;
-  padding: 8px 14px;
+  font-weight: 600;
+  line-height: 1.25;
 }
-:is(.catalog-page, .reservation-receipt) .primary-button:hover:not(:disabled) {
-  background: #103d79;
+.primary-button:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
 }
-.catalog-page .text-button {
-  padding: 5px 9px;
-  border: 1px solid #c9c9d0;
-  border-radius: 4px;
-  background: #fff;
-  color: #174b91;
+.text-button {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--accent);
+}
+.text-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+:is(.primary-button, .text-button):disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .catalog-page .catalog-dialog {
   width: min(640px, calc(100vw - 32px));
@@ -1449,6 +1838,10 @@ button {
   color: #174b91;
   font-weight: 600;
 }
+.policy-button:hover:enabled:not(.policy-button-primary, .policy-button-danger) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
 .policy-button:disabled {
   border-color: #d0d0d5;
   color: #6e6e73;
@@ -1509,9 +1902,50 @@ button {
 .policy-table th,
 .policy-table td {
   padding: 6px 8px;
-  border-bottom: 1px solid #e5d9b8;
+  border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
+}
+.policy-callout-warning .policy-table :is(th, td) {
+  border-bottom-color: #e5d9b8;
+}
+/* Up to tablet width each table row wraps onto lines: the first cell on its own line, the
+   rest after. Not in callouts: the edit-conflict table needs its column headers. */
+.cell-label {
+  display: none;
+}
+@media (max-width: 1023px) {
+  .cell-label {
+    display: inline;
+    color: var(--ink-2);
+  }
+  .policy-table:not(.policy-callout .policy-table) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .policy-table:not(.policy-callout .policy-table) :is(tbody, tr, th, td) {
+    display: block;
+  }
+  .policy-table:not(.policy-callout .policy-table) tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .policy-table:not(.policy-callout .policy-table) tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .policy-table:not(.policy-callout .policy-table) tbody tr > :first-child {
+    flex-basis: 100%;
+    font-weight: 600;
+  }
 }
 .policy-table tbody th {
   font-weight: 400;
@@ -1703,4 +2137,133 @@ button {
 }
 .policy-button-danger:disabled {
   opacity: 0.5;
+}
+
+/* Operator task list (loans/OperatorPage): one panel per queue, two across on a desktop. */
+.operator-page {
+  display: grid;
+  gap: 16px;
+}
+.operator-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.operator-heading h1 {
+  margin: 0;
+}
+.operator-tasks {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+.operator-task h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 1.0625rem;
+}
+.operator-count {
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.8125rem;
+  line-height: 22px;
+  text-align: center;
+}
+.operator-task.is-empty .operator-count {
+  background: #e5e5ea;
+  color: var(--ink-2);
+}
+.operator-task.is-empty p {
+  margin: 0;
+}
+.operator-task .list {
+  margin: 0;
+}
+.operator-task .list .card {
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent);
+}
+.operator-task .list .card:hover {
+  background: var(--accent-soft);
+}
+@media (min-width: 1024px) {
+  .operator-tasks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+a:is(.primary-button, .text-button) {
+  text-decoration: none;
+}
+
+/* Organizations (orgs/OrgsPage): the SRS group list as cards (Fig 3.3, 3.6). */
+.org-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+}
+.org-card {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-height: 96px;
+  border-left: 3px solid var(--line-strong);
+}
+.org-card:has(.badge-active) {
+  border-left-color: var(--accent);
+}
+.org-card > :last-child {
+  justify-self: start;
+  margin-top: auto;
+}
+.badge-active {
+  margin: 0;
+  background: #e6f4ea;
+  color: var(--ok);
+  font-weight: 600;
+}
+.auth-brand {
+  margin: 24px 0 0;
+  font-size: 22px;
+}
+
+/* One heading scale: card titles are 18px and a card's first heading has no extra space above. */
+.page :is(h1, header > h1):first-child,
+.page > * > h1:first-child {
+  margin-top: 0;
+}
+.card > h2,
+.card > header > h2 {
+  font-size: 1.125rem;
+}
+.card > :first-child {
+  margin-top: 0;
+}
+@media (max-width: 767px) {
+  /* Both header selectors on one line; the row scrolls sideways if they don't fit. */
+  .context {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .context > * {
+    flex: none;
+  }
+  .page h1 {
+    font-size: 1.75rem;
+  }
+}
+
+/* The policy page's sticky Save bar sits above the phone tab bar. Kept after its base rule. */
+@media (max-width: 767px) {
+  :root:has(.policy-actions) {
+    scroll-padding-bottom: calc(var(--tabbar) + 200px);
+  }
+  .policy-actions {
+    bottom: calc(var(--tabbar) + env(safe-area-inset-bottom));
+  }
 }

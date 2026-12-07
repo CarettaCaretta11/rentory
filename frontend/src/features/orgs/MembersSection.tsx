@@ -310,7 +310,10 @@ function PendingInvitations({ orgId, assignable }: { orgId: number; assignable: 
               <tr key={i.id}>
                 <td>{i.email}</td>
                 <td>{roleLabel(i.role)}</td>
-                <td>{formatKst(i.expires_at)}</td>
+                <td>
+                  <span className="cell-label">Valid until </span>
+                  {formatKst(i.expires_at)}
+                </td>
                 <td>
                   {assignable.includes(i.role as MemberRole) && (
                     <button

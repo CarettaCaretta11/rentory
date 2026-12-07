@@ -272,3 +272,10 @@
   gap: 8px;
   font-size: 0.875rem;
 }
+
+@media (max-width: 639px) {
+  .catalog-item-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}

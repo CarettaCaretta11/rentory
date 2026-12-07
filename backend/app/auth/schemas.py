@@ -93,3 +93,31 @@ class PasswordResetRequestIn(BaseModel):
 class PasswordResetConfirmIn(BaseModel):
     token: str = Field(max_length=200)
     new_password: str = Field(max_length=1000)
+
+
+# Two-factor authentication (D3).
+
+
+class TotpStatusOut(BaseModel):
+    enabled: bool
+    activated_at: datetime | None
+    recovery_codes_remaining: int
+
+
+class TotpSetupOut(BaseModel):
+    """Shown once, while the setup is pending. The secret is never returned again."""
+
+    secret: str  # Base32, for typing into the app by hand
+    otpauth_uri: str
+    qr_svg: str  # the same URI as an SVG image
+    expires_at: datetime
+
+
+class TotpActivateIn(BaseModel):
+    code: str = Field(max_length=32)
+
+
+class RecoveryCodesOut(BaseModel):
+    """Plain recovery codes. Shown once: only their hashes are kept."""
+
+    recovery_codes: list[str]

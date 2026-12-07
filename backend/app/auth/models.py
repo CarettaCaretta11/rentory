@@ -7,7 +7,7 @@ Dat extends this (TOTP, recovery codes, email codes, trusted devices...). Keep `
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, ForeignKey, String, func, true
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, str_enum
@@ -129,4 +129,38 @@ class PasswordReset(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TotpAuthenticator(Base):
+    """A user's authenticator app (D3). One per account: pending until a fresh code is
+    verified (`activated_at` is NULL), then active (AUTH-TOTP-02, SEC-POLICY-08).
+
+    `secret_enc` is the Base32 secret encrypted with TOTP_ENC_KEY; it is never sent to the
+    client again after setup (SEC-POLICY-16).
+    """
+
+    __tablename__ = "totp_authenticators"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    secret_enc: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    setup_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # pending only
+    failed_count: Mapped[int] = mapped_column(Integer, default=0)  # wrong codes during setup
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The 30 s step of the last accepted code: a successful code is never accepted twice.
+    last_used_step: Mapped[int | None] = mapped_column(BigInteger)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RecoveryCode(Base):
+    """One of the 10 single-use recovery codes. Only a hash is stored (SEC-POLICY-10/16)."""
+
+    __tablename__ = "recovery_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

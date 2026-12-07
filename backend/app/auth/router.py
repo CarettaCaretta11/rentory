@@ -8,6 +8,7 @@ reset, TOTP setup, recovery codes, re-auth, session list.
 from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import select
 
+from app.auth import totp
 from app.auth.deps import CurrentSession, CurrentUser, UntouchedSession
 from app.auth.models import User
 from app.auth.schemas import (
@@ -18,11 +19,15 @@ from app.auth.schemas import (
     PasswordResetRequestIn,
     ProfileIn,
     ReauthIn,
+    RecoveryCodesOut,
     SessionOut,
     SignupCodeIn,
     SignupCompleteIn,
     SignupTicketOut,
     SignupVerifyIn,
+    TotpActivateIn,
+    TotpSetupOut,
+    TotpStatusOut,
     UserOut,
 )
 from app.auth.service import (
@@ -208,6 +213,47 @@ def signup_complete(body: SignupCompleteIn, db: DbSession, response: Response) -
         raise field_error(e) from None
     set_session_cookie(response, create_session(db, user))
     return user
+
+
+# --- Two-factor authentication (D3). Setup only: login does not ask for a code yet. ---------
+
+
+@router.get("/totp", response_model=TotpStatusOut)
+def totp_status(user: CurrentUser, db: DbSession) -> dict:
+    """Is two-factor authentication on for me, and how many recovery codes are left?"""
+    return totp.totp_status(db, user)
+
+
+@router.post("/totp/setup", response_model=TotpSetupOut)
+def totp_setup(sess: CurrentSession, db: DbSession) -> dict:
+    """Start setting up an authenticator app: returns the QR code and the manual key once.
+    Needs re-auth first: action "auth.totp.setup", target = my user id. The setup stays
+    pending for 10 minutes until /totp/activate confirms it (AUTH-TOTP-01/02)."""
+    return totp.start_setup(db, sess)
+
+
+@router.post("/totp/activate", response_model=RecoveryCodesOut)
+def totp_activate(body: TotpActivateIn, user: CurrentUser, db: DbSession) -> RecoveryCodesOut:
+    """Confirm the pending setup with the app's current code. Turns two-factor authentication
+    on and returns the 10 recovery codes, shown this one time (AUTH-TOTP-02/05)."""
+    try:
+        return RecoveryCodesOut(recovery_codes=totp.activate(db, user, body.code))
+    except FieldError as e:
+        raise field_error(e) from None
+
+
+@router.delete("/totp", status_code=status.HTTP_204_NO_CONTENT)
+def totp_disable(sess: CurrentSession, db: DbSession) -> None:
+    """Turn two-factor authentication off and discard the recovery codes. Needs re-auth
+    first: action "auth.totp.disable", target = my user id (AUTH-TOTP-04)."""
+    totp.disable(db, sess)
+
+
+@router.post("/totp/recovery-codes", response_model=RecoveryCodesOut)
+def totp_recovery_codes(sess: CurrentSession, db: DbSession) -> RecoveryCodesOut:
+    """Replace my recovery codes; the old ones stop working and my other devices are logged
+    out. Needs re-auth first: action "auth.totp.recovery", target = my user id (AUTH-TOTP-10)."""
+    return RecoveryCodesOut(recovery_codes=totp.reissue_recovery_codes(db, sess))
 
 
 @dev_router.get("/users", response_model=list[UserOut])

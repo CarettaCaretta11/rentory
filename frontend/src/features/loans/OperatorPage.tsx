@@ -5,6 +5,9 @@ import { usePolling } from '../../api/usePolling'
 import { useActiveOrg } from '../orgs'
 import { formatKst } from '../orgs/applications'
 import ReservationImpactNotice from '../reservations/ReservationImpactNotice'
+import ReservationStatusPill from '../reservations/ReservationStatusPill'
+import '../reservations/BorrowerReservations.css'
+import './OperatorImpactActions.css'
 
 /**
  * M6: the operator task list (MAIL-EVENT-03, UI-OPERATOR-01). Polls every 30 s (INT-COMM-06);
@@ -78,13 +81,30 @@ function TaskList({ providerId }: { providerId: number }) {
             {impacts.map((task) => (
               <li key={task.reservation_id}>
                 <Link
-                  className="card"
-                  style={row}
+                  className="card operator-impact-card"
                   to={`/operator/${providerId}/reservations/${task.reservation_id}`}
                 >
-                  <strong>{task.reservation_number}</strong> · {task.quantity} x {task.item_name}
-                  <p>Pickup deadline {formatKst(task.pickup_deadline)} KST</p>
-                  <ReservationImpactNotice warning={task.warning} />
+                  <div className="operator-impact-heading">
+                    <strong>{task.reservation_number}</strong>
+                    <ReservationStatusPill status={task.status} />
+                  </div>
+                  <p>
+                    {task.item_name} · {task.quantity} {task.quantity === 1 ? 'unit' : 'units'}
+                  </p>
+                  <p className="muted">
+                    Pickup deadline{' '}
+                    <time dateTime={task.pickup_deadline}>
+                      {formatKst(task.pickup_deadline)} KST
+                    </time>
+                  </p>
+                  <ReservationImpactNotice
+                    warning={task.warning}
+                    startAt={task.start_at}
+                    endAt={task.end_at}
+                  />
+                  <span className="operator-impact-link">
+                    Review reservation <span aria-hidden="true">›</span>
+                  </span>
                 </Link>
               </li>
             ))}

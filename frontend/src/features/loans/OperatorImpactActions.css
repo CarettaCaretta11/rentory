@@ -4,6 +4,63 @@
   margin-block: 16px;
 }
 
+.operator-reservation {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.operator-impact-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.operator-impact-heading h1,
+.operator-impact-card p {
+  margin: 0;
+}
+
+.operator-impact-card {
+  display: grid;
+  gap: 8px;
+  border-inline-start: 3px solid #d1a052;
+  color: inherit;
+  text-decoration: none;
+}
+
+.operator-impact-card:has([data-kind='non_fulfillment']) {
+  border-inline-start-color: #ce7777;
+}
+
+.operator-impact-link {
+  justify-self: end;
+  color: #0b57d0;
+  font-weight: 600;
+}
+
+.operator-impact-card:hover .operator-impact-link {
+  text-decoration: underline;
+}
+
+.operator-impact-card:focus-visible {
+  outline: 2px solid #0b57d0;
+  outline-offset: 2px;
+}
+
+.operator-handover > summary {
+  cursor: pointer;
+}
+
+.operator-handover > .form {
+  margin-block-start: 12px;
+}
+
+.impact-required {
+  color: #b91c1c;
+}
+
 .operator-impact-actions {
   display: flex;
   justify-content: flex-end;
@@ -27,7 +84,11 @@
 .operator-impact-dialog form,
 .operator-impact-dialog form > label {
   display: grid;
-  gap: 12px;
+  gap: 16px;
+}
+
+.operator-impact-dialog footer {
+  margin-block-start: 8px;
 }
 
 .operator-impact-dialog :is(h2, p) {

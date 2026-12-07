@@ -91,7 +91,11 @@ export default function OperatorImpactActions({
       {view.warning && (
         <div className="card">
           <h2>Reservation impact</h2>
-          <ReservationImpactNotice warning={view.warning} />
+          <ReservationImpactNotice
+            warning={view.warning}
+            startAt={view.start_at}
+            endAt={view.end_at}
+          />
           {view.affected_units.length > 0 && (
             <p>Affected units: {view.affected_units.map((unit) => unit.asset_number).join(', ')}</p>
           )}
@@ -107,18 +111,21 @@ export default function OperatorImpactActions({
                 className="impact-danger"
                 onClick={() => open('impact_resolution')}
               >
-                Cancel affected reservation
+                Cancel reservation
               </button>
             )}
           </div>
         </div>
       )}
-      {view.can_cancel && (
-        <div className="operator-impact-actions">
-          <button type="button" className="impact-danger" onClick={() => open('general')}>
-            Cancel reservation
-          </button>
-        </div>
+      {view.can_cancel && !view.can_cancel_impact && (
+        <section className="card">
+          <h2>General reservation actions</h2>
+          <div className="operator-impact-actions">
+            <button type="button" className="impact-danger" onClick={() => open('general')}>
+              Cancel reservation
+            </button>
+          </div>
+        </section>
       )}
       {action && (
         <dialog
@@ -153,7 +160,12 @@ export default function OperatorImpactActions({
             </p>
             {action === 'reassign' ? (
               <fieldset disabled={mutation.isPending}>
-                <legend>Select {view.replacement_count} replacement units</legend>
+                <legend>
+                  Select {view.replacement_count} replacement units{' '}
+                  <span className="impact-required" aria-label="required">
+                    *
+                  </span>
+                </legend>
                 <p>The original quantity and booking period will be preserved.</p>
                 {view.replacement_options.map((unit) => (
                   <label key={unit.asset_id} className="operator-impact-option">
@@ -177,9 +189,17 @@ export default function OperatorImpactActions({
               </fieldset>
             ) : (
               <>
-                <p>Cancellation cannot be undone. It releases the reserved units.</p>
+                <p>
+                  This cancels the entire reservation, releases all assigned units, and notifies the
+                  person in charge. It cannot be undone.
+                </p>
                 <label>
-                  Reason (required)
+                  <span>
+                    Reason{' '}
+                    <span className="impact-required" aria-hidden="true">
+                      *
+                    </span>
+                  </span>
                   <textarea
                     required
                     maxLength={1000}
@@ -202,7 +222,7 @@ export default function OperatorImpactActions({
                 disabled={mutation.isPending}
                 onClick={() => dialog.current?.close()}
               >
-                Keep reservation
+                {action === 'reassign' ? 'Keep current assignments' : 'Keep reservation'}
               </button>
               <button
                 type="submit"

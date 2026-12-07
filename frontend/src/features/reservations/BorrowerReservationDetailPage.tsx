@@ -200,8 +200,13 @@ function ReservationDetails({
       {booking && (
         <>
           {borrowable?.impact && (
-            <section className="card borrower-reservation-details" aria-label="Reservation impact">
-              <ReservationImpactNotice warning={borrowable.impact} />
+            <section aria-label="Reservation impact">
+              <ReservationImpactNotice
+                warning={borrowable.impact}
+                startAt={booking.start_at}
+                endAt={booking.end_at}
+                borrower
+              />
             </section>
           )}
           <section

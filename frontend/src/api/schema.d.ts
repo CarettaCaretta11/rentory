@@ -665,6 +665,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/termination-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Group Termination Check */
+        get: operations["group_termination_check_api_v1_orgs__org_id__termination_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/terminate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Terminate Group
+         * @description 409 listing the loans still out (BR-ORG-01); otherwise cancels reservations before
+         *     pickup, ends invitations and ownership offers, and closes the organization.
+         */
+        post: operations["terminate_group_api_v1_orgs__org_id__terminate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers/{provider_id}/lending-policy": {
         parameters: {
             query?: never;
@@ -831,6 +869,44 @@ export interface paths {
          * @description 409 if this would leave no Provider Admin. Logs the person out everywhere.
          */
         patch: operations["staff_role_api_v1_providers__provider_id__staff__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/termination-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Provider Termination Check */
+        get: operations["provider_termination_check_api_v1_providers__provider_id__termination_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/terminate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Terminate Provider
+         * @description 409 listing the loans still out (BR-ORG-01); otherwise cancels reservations before
+         *     pickup, unpublishes the provider and closes it.
+         */
+        post: operations["terminate_provider_api_v1_providers__provider_id__terminate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/applications": {
@@ -3616,6 +3692,25 @@ export interface components {
         TaxonomyConflictResponse: {
             detail: components["schemas"]["TaxonomyConflictDetail"];
         };
+        /** TerminationCheck */
+        TerminationCheck: {
+            /** Blocking */
+            blocking: string[];
+            /** Will Cancel */
+            will_cancel: string[];
+        };
+        /** TerminationIn */
+        TerminationIn: {
+            /** Reason */
+            reason: string;
+            /** Confirm Name */
+            confirm_name: string;
+        };
+        /** TerminationOut */
+        TerminationOut: {
+            /** Cancelled */
+            cancelled: string[];
+        };
         /**
          * TransactionStatus
          * @enum {string}
@@ -4847,6 +4942,72 @@ export interface operations {
             };
         };
     };
+    group_termination_check_api_v1_orgs__org_id__termination_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminationCheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    terminate_group_api_v1_orgs__org_id__terminate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerminationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     lending_policy_api_v1_providers__provider_id__lending_policy_get: {
         parameters: {
             query?: never;
@@ -5300,6 +5461,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffMember"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    provider_termination_check_api_v1_providers__provider_id__termination_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminationCheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    terminate_provider_api_v1_providers__provider_id__terminate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerminationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminationOut"];
                 };
             };
             /** @description Validation Error */

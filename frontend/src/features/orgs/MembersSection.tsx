@@ -20,6 +20,7 @@ import {
 } from './members'
 import { useActiveOrg } from './orgScope'
 import { TransferOwnership } from './OwnershipSection'
+import { CloseOrganization } from './CloseOrganization'
 import { roleLabel, type Role } from './useMyOrgs'
 
 /**
@@ -123,6 +124,13 @@ export function MembersSection() {
       <TransferOwnership orgId={activeOrg.org.id} isOwner={activeOrg.role === 'owner'} />
     </section>
   )
+}
+
+/** S8: the Owner of the acting group can close it. */
+export function CloseGroupSection() {
+  const { activeOrg } = useActiveOrg()
+  if (!activeOrg || activeOrg.org.kind !== 'group' || activeOrg.role !== 'owner') return null
+  return <CloseOrganization kind="group" orgId={activeOrg.org.id} name={activeOrg.org.name} />
 }
 
 function MemberTable({ orgId, assignable }: { orgId: number; assignable: MemberRole[] }) {

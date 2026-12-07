@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, status
 from app.auth.deps import CurrentSession, CurrentUser
 from app.core.db import DbSession
 from app.core.time import to_kst, utcnow
+from app.orgs import termination
 from app.orgs.bookmarks import add_bookmark, delete_bookmark, list_bookmarks
 from app.orgs.deps import require_org_role, require_platform_admin, require_provider_role
 from app.orgs.members import (
@@ -73,6 +74,9 @@ from app.orgs.schemas import (
     StaffAdd,
     StaffMember,
     StaffRoleChange,
+    TerminationCheck,
+    TerminationIn,
+    TerminationOut,
 )
 from app.orgs.service import (
     approve_application,
@@ -496,3 +500,57 @@ def bookmark_add(org_id: int, data: BookmarkIn, user: CurrentUser, db: DbSession
 def bookmark_delete(org_id: int, bookmark_id: int, db: DbSession) -> None:
     delete_bookmark(db, org_id, bookmark_id)
     db.commit()
+
+
+# Termination (S8). The group's Owner or the provider's Provider Admin; re-auth action
+# org.terminate with target "<org id>", plus the name typed to confirm and a reason.
+@router.get(
+    "/{org_id}/termination-check",
+    response_model=TerminationCheck,
+    dependencies=[Depends(require_org_role(Role.OWNER))],
+)
+def group_termination_check(org_id: int, db: DbSession) -> TerminationCheck:
+    return termination.check(db, db.get(Organization, org_id))
+
+
+@router.post(
+    "/{org_id}/terminate",
+    response_model=TerminationOut,
+    dependencies=[Depends(require_org_role(Role.OWNER))],
+)
+def terminate_group(
+    org_id: int, data: TerminationIn, user: CurrentUser, sess: CurrentSession, db: DbSession
+) -> TerminationOut:
+    """409 listing the loans still out (BR-ORG-01); otherwise cancels reservations before
+    pickup, ends invitations and ownership offers, and closes the organization."""
+    out = termination.terminate(db, sess, user, org_id, data.reason, data.confirm_name)
+    db.commit()
+    return out
+
+
+@provider_router.get(
+    "/{provider_id}/termination-check",
+    response_model=TerminationCheck,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+)
+def provider_termination_check(provider_id: int, db: DbSession) -> TerminationCheck:
+    return termination.check(db, db.get(Organization, provider_id))
+
+
+@provider_router.post(
+    "/{provider_id}/terminate",
+    response_model=TerminationOut,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+)
+def terminate_provider(
+    provider_id: int,
+    data: TerminationIn,
+    user: CurrentUser,
+    sess: CurrentSession,
+    db: DbSession,
+) -> TerminationOut:
+    """409 listing the loans still out (BR-ORG-01); otherwise cancels reservations before
+    pickup, unpublishes the provider and closes it."""
+    out = termination.terminate(db, sess, user, provider_id, data.reason, data.confirm_name)
+    db.commit()
+    return out

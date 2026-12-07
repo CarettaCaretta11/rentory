@@ -1685,3 +1685,22 @@ button {
   display: block;
   margin-top: 8px;
 }
+
+/* S8: closing an organization */
+.danger-zone {
+  border-top: 2px solid #f2c4c4;
+  padding-top: 12px;
+}
+.danger-zone input,
+.danger-zone textarea {
+  width: 100%;
+  max-width: 420px;
+}
+.policy-button-danger {
+  background: #b42318;
+  border-color: #b42318;
+  color: #fff;
+}
+.policy-button-danger:disabled {
+  opacity: 0.5;
+}

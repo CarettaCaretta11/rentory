@@ -8,6 +8,7 @@ from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Fiel
 
 from app.catalog.schemas import CatalogPage
 from app.loans.state import TransactionStatus
+from app.orgs.models import Role
 from app.orgs.schemas import Counter
 
 _RFC3339 = re.compile(
@@ -105,7 +106,10 @@ class BorrowerReservationSummary(ViewerReservation):
 
 class BorrowerReservationDetail(BorrowerReservationSummary):
     purpose: str
+    person_in_charge_id: int | None
     person_in_charge_name: str | None
+    # L10: the Owner, an Admin or the current person in charge, while the reservation is open.
+    can_change_person_in_charge: bool
     approval_deadline: AwareDatetime
     pickup_deadline: AwareDatetime
     counter_at_booking: Counter | None
@@ -141,3 +145,16 @@ class ReservationValidationResponse(BaseModel):
 
 class ReservationAccessErrorResponse(BaseModel):
     detail: str
+
+
+class ChargeCandidate(BaseModel):
+    """An active editing member who can be made person in charge (BR-RES-03)."""
+
+    user_id: int
+    name: str
+    role: Role
+    is_current: bool
+
+
+class PersonInChargeIn(BaseModel):
+    user_id: int = Field(gt=0)

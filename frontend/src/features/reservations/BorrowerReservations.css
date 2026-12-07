@@ -302,3 +302,20 @@
   cursor: not-allowed;
   opacity: 0.55;
 }
+
+/* L10: change the person in charge */
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+.person-in-charge-form {
+  margin-top: 6px;
+}
+.person-in-charge-form select {
+  max-width: 100%;
+}

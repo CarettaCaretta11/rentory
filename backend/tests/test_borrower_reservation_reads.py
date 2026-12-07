@@ -15,7 +15,9 @@ VIEWER_FIELDS = {"number", "provider_name", "item_name", "start_at", "end_at", "
 EDITOR_SUMMARY_FIELDS = VIEWER_FIELDS | {"id", "can_cancel"}
 EDITOR_DETAIL_FIELDS = EDITOR_SUMMARY_FIELDS | {
     "purpose",
+    "person_in_charge_id",  # L10
     "person_in_charge_name",
+    "can_change_person_in_charge",  # L10
     "approval_deadline",
     "pickup_deadline",
     "counter_at_booking",

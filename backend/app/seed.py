@@ -12,6 +12,7 @@ import os
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import demo_data
 from app.auth.models import User
 from app.auth.service import hash_password
 from app.catalog.models import Asset, Category, ItemType, LendingTarget
@@ -167,8 +168,21 @@ def main() -> None:
             print("Catalog already exists: skipped.")
 
         print(seed_counter(db))
+        db.flush()
 
-        # seed_reservations(db)  # Lull / Minh
+        # More roles, a second provider and club, and reservations in every stage (client
+        # feedback, 6 Dec). Both are idempotent; see app/demo_data.py.
+        # They must never stop the app from starting (Render runs this on every start), so a
+        # failure only skips them.
+        for label, part in (
+            ("Demo extras", demo_data.seed_extras),
+            ("Demo reservations", demo_data.seed_scenarios),
+        ):
+            try:
+                with db.begin_nested():
+                    print(part(db))
+            except Exception as exc:  # noqa: BLE001
+                print(f"{label} skipped: {exc!r}")
         db.commit()
 
 

@@ -89,7 +89,7 @@ export default function OperatorImpactActions({
     <section className="operator-impact" aria-label="Reservation actions">
       {completed && <p role="status">{completed}</p>}
       {view.warning && (
-        <div className="card">
+        <div className="card borrower-reservation-details">
           <h2>Reservation impact</h2>
           <ReservationImpactNotice
             warning={view.warning}

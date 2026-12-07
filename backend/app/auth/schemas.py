@@ -81,3 +81,15 @@ class NotificationSettingsIn(BaseModel):
     (client QA #3: email is the channel we rely on)."""
 
     email_notifications: bool
+
+
+# Password reset (D8).
+
+
+class PasswordResetRequestIn(BaseModel):
+    email: str = Field(max_length=320)
+
+
+class PasswordResetConfirmIn(BaseModel):
+    token: str = Field(max_length=200)
+    new_password: str = Field(max_length=1000)

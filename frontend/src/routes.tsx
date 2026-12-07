@@ -3,6 +3,7 @@ import AppLayout from './layout/AppLayout'
 import LoginPage from './features/auth/LoginPage'
 import SignupPage from './features/auth/SignupPage'
 import ProfilePage from './features/auth/ProfilePage'
+import { ForgotPasswordPage, ResetPasswordPage } from './features/auth/PasswordResetPages'
 import BookmarksPage from './features/orgs/BookmarksPage'
 import { PrivacyPage, TermsPage } from './features/auth/LegalPages'
 import BrowseItemDetailPage from './features/catalog/BrowseItemDetailPage'
@@ -29,6 +30,8 @@ export const router = createBrowserRouter([
   { path: '/signup', element: <SignupPage /> },
   { path: '/terms', element: <TermsPage /> },
   { path: '/privacy', element: <PrivacyPage /> },
+  { path: '/forgot-password', element: <ForgotPasswordPage /> },
+  { path: '/reset-password', element: <ResetPasswordPage /> },
   {
     element: <AppLayout />,
     children: [

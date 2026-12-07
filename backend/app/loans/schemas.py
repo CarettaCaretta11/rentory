@@ -3,9 +3,16 @@
 from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
-from app.loans.models import ExtensionStatus, ReturnOutcome
+from app.loans.models import CorrectionField, ExtensionStatus, ReturnOutcome
 from app.loans.state import AssetProgress, TransactionStatus
 from app.reservations.models import InspectionResult
 
@@ -110,6 +117,7 @@ class ReturnView(BaseModel):
     units: list[ReturnUnitOut]
     requests: list[ReturnRequestOut]  # newest first
     returners: list[RecipientOut] = []  # operator view only: who may hand items back
+    corrections: list["CorrectionOut"] = []  # M11, newest first
 
 
 class CancelReturnIn(BaseModel):
@@ -213,3 +221,38 @@ class ExtensionView(BaseModel):
     latest_end_at: datetime  # the latest deadline a request may ask for (BR-LOAN-02)
     why_not: str | None  # why a new request can't be sent now; None = it can
     requests: list[ExtensionOut]  # newest first
+
+
+# --- M11: factual corrections (RETURN-INSPECT-08, BR-06) -------------------------------------
+
+
+class CorrectionIn(BaseModel):
+    """Correct one returned unit: either its collection time or its inspection result."""
+
+    asset_id: int = Field(gt=0)
+    collected_at: AwareDatetime | None = None
+    inspection_result: InspectionResult | None = None
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+    @model_validator(mode="after")
+    def _one_change(self):
+        if (self.collected_at is None) == (self.inspection_result is None):
+            raise ValueError("Correct either the collection time or the inspection result")
+        if self.inspection_result not in (None, InspectionResult.NORMAL, InspectionResult.DAMAGED):
+            raise ValueError("The inspection result is normal or damaged")
+        return self
+
+
+class CorrectionOut(BaseModel):
+    id: int
+    asset_id: int
+    asset_number: str
+    field: CorrectionField
+    old_value: str
+    new_value: str
+    reason: str
+    actor_name: str | None
+    created_at: datetime
+
+
+ReturnView.model_rebuild()  # resolves the "CorrectionOut" forward reference

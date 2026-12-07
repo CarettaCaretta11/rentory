@@ -103,7 +103,10 @@ def return_view(db: Session, r: Reservation, base_url: str) -> ReturnView:
         .where(InspectionPhoto.reservation_id == r.id)
         .order_by(InspectionPhoto.id)
     ).all()
+    from app.loans.corrections import list_corrections  # avoid an import cycle
+
     return ReturnView(
+        corrections=list_corrections(db, r),
         reservation_id=r.id,
         number=r.number,
         status=r.status,

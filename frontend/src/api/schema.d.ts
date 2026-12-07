@@ -1707,6 +1707,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/{provider_id}/reservations/{reservation_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct
+         * @description M11 (RETURN-INSPECT-08, BR-06): correct one unit's collection time or inspection result.
+         *     Needs re-auth: action `loan.correct`, target `"<reservation id>:<asset id>"`.
+         */
+        post: operations["correct_api_v1_providers__provider_id__reservations__reservation_id__corrections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers/{provider_id}/reservations/{reservation_id}/return-requests/{request_id}/reject": {
         parameters: {
             query?: never;
@@ -2477,6 +2498,47 @@ export interface components {
              * @default
              */
             comment: string;
+        };
+        /**
+         * CorrectionField
+         * @enum {string}
+         */
+        CorrectionField: "collected_at" | "inspection_result";
+        /**
+         * CorrectionIn
+         * @description Correct one returned unit: either its collection time or its inspection result.
+         */
+        CorrectionIn: {
+            /** Asset Id */
+            asset_id: number;
+            /** Collected At */
+            collected_at?: string | null;
+            inspection_result?: components["schemas"]["InspectionResult"] | null;
+            /** Reason */
+            reason: string;
+        };
+        /** CorrectionOut */
+        CorrectionOut: {
+            /** Id */
+            id: number;
+            /** Asset Id */
+            asset_id: number;
+            /** Asset Number */
+            asset_number: string;
+            field: components["schemas"]["CorrectionField"];
+            /** Old Value */
+            old_value: string;
+            /** New Value */
+            new_value: string;
+            /** Reason */
+            reason: string;
+            /** Actor Name */
+            actor_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /**
          * Counter
@@ -3404,6 +3466,11 @@ export interface components {
              * @default []
              */
             returners: components["schemas"]["RecipientOut"][];
+            /**
+             * Corrections
+             * @default []
+             */
+            corrections: components["schemas"]["CorrectionOut"][];
         };
         /**
          * Role
@@ -7529,6 +7596,42 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_inspect_api_v1_providers__provider_id__reservations__reservation_id__assets__asset_id__inspect_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    correct_api_v1_providers__provider_id__reservations__reservation_id__corrections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectionIn"];
             };
         };
         responses: {

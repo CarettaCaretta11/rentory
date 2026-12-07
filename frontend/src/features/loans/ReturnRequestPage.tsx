@@ -7,6 +7,7 @@ import { useMe } from '../auth/useMe'
 import { orgKey, useActiveOrg } from '../orgs'
 import { formatKst } from '../orgs/applications'
 import { STATE, check, messageOf, thumb, toggle } from './shared'
+import { CorrectionsList } from './Corrections'
 
 /**
  * M4: the borrower asks to return some or all units, with 1-5 photos (RETURN-REQUEST-01..07,
@@ -356,6 +357,7 @@ export default function ReturnRequestPage() {
           </li>
         ))}
       </ul>
+      <CorrectionsList corrections={v.corrections ?? []} />
 
       {v.requests.length > 0 && (
         <>

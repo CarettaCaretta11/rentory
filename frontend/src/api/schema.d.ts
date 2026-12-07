@@ -1203,7 +1203,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update Asset Status */
+        /**
+         * Update Asset Status
+         * @description M10 (Minh): Lost needs re-auth (action `asset.lose`, target the asset id); leaving
+         *     Under repair, Lost or Retired needs `inspected`. See app/loans/lifecycle.py.
+         */
         patch: operations["update_asset_status_api_v1_providers__provider_id__assets__asset_id__status_patch"];
         trace?: never;
     };
@@ -2191,6 +2195,11 @@ export interface components {
             status: components["schemas"]["AssetOperatingStatus"];
             /** Reason */
             reason: string;
+            /**
+             * Inspected
+             * @default false
+             */
+            inspected: boolean;
         };
         /** Body_inspect_api_v1_providers__provider_id__reservations__reservation_id__assets__asset_id__inspect_post */
         Body_inspect_api_v1_providers__provider_id__reservations__reservation_id__assets__asset_id__inspect_post: {

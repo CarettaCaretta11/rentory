@@ -144,6 +144,8 @@ class AssetStatusPatch(BaseModel):
     version: Annotated[int, Field(strict=True, gt=0)]
     status: AssetOperatingStatus
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    # M10: the operator inspected the unit (repair completion, recovery, retirement cancellation)
+    inspected: Annotated[bool, Field(strict=True)] = False
 
 
 class AssetOut(BaseModel):

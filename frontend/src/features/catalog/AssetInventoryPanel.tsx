@@ -2,6 +2,7 @@ import CatalogActionMenu from './CatalogActionMenu'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError, api } from '../../api/client'
+import { withReauth } from '../auth/reauth'
 import type { components } from '../../api/schema'
 import { formatKst } from '../orgs/applications'
 import { CharacterCount, FieldError, RequiredMark, AutoTextarea } from './CatalogFormFields'
@@ -332,11 +333,17 @@ export default function AssetInventoryPanel({ providerId }: { providerId: number
         })
         return { message: `${draft.asset.asset_number} updated.`, affected: [] }
       }
-      const result = await api.patch<components['schemas']['AssetStatusOut']>(`${url}/status`, {
-        version: draft.asset.version,
-        status: draft.status,
-        reason: draft.reason.trim(),
-      })
+      const send = () =>
+        api.patch<components['schemas']['AssetStatusOut']>(`${url}/status`, {
+          version: draft.asset.version,
+          status: draft.status,
+          reason: draft.reason.trim(),
+          inspected: draft.inspected ?? false,
+        })
+      // M10: confirming a loss needs the password (ITEM-LIFECYCLE-03)
+      const result = await (draft.status === 'lost'
+        ? withReauth('asset.lose', draft.asset.id, send)
+        : send())
       return {
         message: `${result.asset.asset_number}: ${statuses[result.asset.operating_status]}.`,
         affected: result.affected_reservations,
@@ -829,6 +836,12 @@ export default function AssetInventoryPanel({ providerId }: { providerId: number
                           <p className="muted asset-form-help">
                             The asset will no longer be available for lending. Its asset number and
                             reservation history will be preserved.
+                          </p>
+                        )}
+                        {editor.status === 'lost' && editor.asset.operating_status !== 'lost' && (
+                          <p className="muted asset-form-help">
+                            You&apos;ll be asked for your password. If the unit is out on a loan, it
+                            is closed as lost on that reservation.
                           </p>
                         )}
                         {inspectionRequired && (

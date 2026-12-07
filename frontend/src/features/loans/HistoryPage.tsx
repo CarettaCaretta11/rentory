@@ -49,6 +49,7 @@ const EVENT: Record<string, string> = {
   extension_expired: 'Extension request expired',
   person_in_charge_changed: 'Person in charge changed',
   corrected: 'Factual correction',
+  loss_closed: 'Closed as lost',
 }
 const words = (s: string) => s.replaceAll('_', ' ')
 const EMPTY = { status: '', start: '', end: '', item: '' }

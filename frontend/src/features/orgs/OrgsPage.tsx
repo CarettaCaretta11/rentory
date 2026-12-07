@@ -9,14 +9,14 @@ export default function OrgsPage() {
   if (isPending) return <p>Loading…</p>
 
   const row = (m: MyOrg, switchable: boolean) => (
-    <li key={m.org.id} className="card">
+    <li key={m.org.id} className="card org-card">
       <strong>{m.org.kind === 'personal' ? 'Myself (personal)' : m.org.name}</strong>
-      <span className="badge">{roleLabel(m.role)}</span>
+      <span className="muted">as {roleLabel(m.role)}</span>
       {switchable &&
         (m.org.id === activeOrg?.org.id ? (
-          <span className="badge">Active</span>
+          <span className="badge badge-active">Active</span>
         ) : (
-          <button className="link" style={{ marginLeft: 8 }} onClick={() => switchOrg(m.org.id)}>
+          <button className="link" onClick={() => switchOrg(m.org.id)}>
             Switch to this org
           </button>
         ))}
@@ -29,11 +29,11 @@ export default function OrgsPage() {
       <InvitationsForMe />
       <OwnershipOffersForMe />
       <h2>Borrowing as</h2>
-      <ul className="list">{borrowerOrgs.map((m) => row(m, true))}</ul>
+      <ul className="list org-cards">{borrowerOrgs.map((m) => row(m, true))}</ul>
       {providerMemberships.length > 0 && (
         <>
           <h2>Provider staff</h2>
-          <ul className="list">{providerMemberships.map((m) => row(m, false))}</ul>
+          <ul className="list org-cards">{providerMemberships.map((m) => row(m, false))}</ul>
         </>
       )}
       <MembersSection />

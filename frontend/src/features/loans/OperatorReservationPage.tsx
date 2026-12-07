@@ -5,6 +5,7 @@ import { api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { usePolling } from '../../api/usePolling'
 import { formatKst } from '../orgs/applications'
+import { BrowseIcon } from '../catalog/BrowseCatalogFields'
 import { CorrectUnit, CorrectionsList } from './Corrections'
 import { STATE, check, messageOf, thumb, toggle } from './shared'
 
@@ -62,7 +63,12 @@ function Review({ ctx }: { ctx: Ctx }) {
     <section className="card form">
       <h2>Review</h2>
       <div className="actions">
-        <button type="button" disabled={approve.busy} onClick={() => approve.run()}>
+        <button
+          type="button"
+          className="primary-button"
+          disabled={approve.busy}
+          onClick={() => approve.run()}
+        >
           Approve
         </button>
       </div>
@@ -164,7 +170,12 @@ function Extension({ ctx, queryKey }: { ctx: Ctx; queryKey: unknown[] }) {
         that nobody has booked these units for the extra time.
       </p>
       <div className="actions">
-        <button type="button" disabled={approve.busy} onClick={() => approve.run()}>
+        <button
+          type="button"
+          className="primary-button"
+          disabled={approve.busy}
+          onClick={() => approve.run()}
+        >
           Approve
         </button>
       </div>
@@ -420,7 +431,9 @@ export default function OperatorReservationPage() {
   return (
     <div className="page narrow">
       <p>
-        <Link to="/operator">← Tasks</Link>
+        <Link className="browse-back-link" to="/operator">
+          <BrowseIcon name="left" /> Tasks
+        </Link>
       </p>
       <h1>{r.number}</h1>
       <p className="muted">

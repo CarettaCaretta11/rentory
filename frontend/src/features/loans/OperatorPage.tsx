@@ -34,9 +34,9 @@ function TaskList({ providerId }: { providerId: number }) {
   return SECTIONS.map(([key, title, when]) => {
     const rows = tasks.data[key]
     return (
-      <section key={key}>
+      <section key={key} className={`card operator-task${rows.length ? '' : ' is-empty'}`}>
         <h2>
-          {title} ({rows.length})
+          {title} <span className="operator-count">{rows.length}</span>
         </h2>
         {rows.length === 0 ? (
           <p className="muted">Nothing here.</p>
@@ -82,8 +82,13 @@ export default function OperatorPage() {
     )
   }
   return (
-    <div>
-      <h1>Operator tasks</h1>
+    <div className="operator-page">
+      <header className="operator-heading">
+        <h1>Operator tasks</h1>
+        <Link className="text-button" to={`/operator/${providerId}/history`}>
+          History
+        </Link>
+      </header>
       {providerMemberships.length > 1 && (
         <label>
           Provider{' '}
@@ -96,10 +101,9 @@ export default function OperatorPage() {
           </select>
         </label>
       )}
-      <p>
-        <Link to={`/operator/${providerId}/history`}>History</Link>
-      </p>
-      <TaskList key={providerId} providerId={providerId} />
+      <div className="operator-tasks">
+        <TaskList key={providerId} providerId={providerId} />
+      </div>
     </div>
   )
 }

@@ -39,6 +39,7 @@ export default function LoginPage() {
 
   return (
     <div className="page narrow">
+      <p className="brand auth-brand">Rentory</p>
       <h1>Log in</h1>
       <form className="form card" onSubmit={submit} noValidate>
         {message && (

@@ -515,3 +515,102 @@
 .browse-preserve-lines {
   white-space: pre-wrap;
 }
+
+/* Item grid as in the SRS item screen (Fig 3.1, 3.5): two across on a phone, more on wider
+   screens, with the name on a band under the photo. */
+.catalog-browse .catalog-item-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.catalog-browse .catalog-item-card:hover {
+  border-color: #91b6e9;
+}
+
+.catalog-browse .browse-item-details {
+  gap: 2px;
+  padding: 0 0 10px;
+}
+
+.catalog-browse .browse-item-details h3 {
+  margin-bottom: 4px;
+  padding: 8px 10px;
+  border-top: 1px solid #dedee5;
+  background: #f1f4f8;
+}
+
+.catalog-browse .browse-item-details > :not(h3) {
+  padding-inline: 10px;
+  color: #5f5f66;
+}
+
+@media (min-width: 640px) {
+  .catalog-browse .catalog-item-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .catalog-browse .catalog-item-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .browse-provider-intro h1 {
+    font-size: 1.5rem;
+  }
+}
+
+/* Item page as in the SRS reserve screen (Fig 3.5): the item on the left, the period and the
+   request on the right once there is room. */
+.browse-item-layout,
+.browse-item-main,
+.browse-item-side {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.browse-item-side .reservation-request {
+  margin-top: 0;
+}
+
+.reservation-request input[type='number'] {
+  max-width: 10rem;
+}
+
+@media (min-width: 1100px) {
+  .browse-item-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 440px);
+    align-items: start;
+  }
+
+  .browse-item-main .browse-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.browse-item-side .reservation-summary {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 2px;
+}
+
+.browse-item-side .reservation-summary dd + dt {
+  margin-top: 6px;
+}
+
+.catalog-browse .catalog-item-photo-button img {
+  aspect-ratio: 4 / 3;
+}
+
+/* The side column is narrow: split date and time evenly so "10:00 (unavailable)" fits on a line. */
+.browse-item-side .browse-period-boundary {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.browse-item-side .browse-time-trigger {
+  white-space: nowrap;
+}

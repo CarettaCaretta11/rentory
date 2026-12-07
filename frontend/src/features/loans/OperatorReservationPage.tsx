@@ -10,7 +10,7 @@ import { CorrectUnit, CorrectionsList } from './Corrections'
 import OperatorImpactActions from './OperatorImpactActions'
 import ReservationStatusPill from '../reservations/ReservationStatusPill'
 import '../reservations/BorrowerReservations.css'
-import { STATE, check, messageOf, thumb, toggle } from './shared'
+import { STATE, check, messageOf, operatorTasksPath, thumb, toggle } from './shared'
 
 /**
  * M6: one reservation at the counter. Review (M2), hand over (M3), decide an extension (M9), then
@@ -433,7 +433,7 @@ export default function OperatorReservationPage() {
   return (
     <div className="page operator-reservation">
       <p>
-        <Link className="browse-back-link" to="/operator">
+        <Link className="browse-back-link" to={operatorTasksPath(providerId)}>
           <BrowseIcon name="left" /> Tasks
         </Link>
       </p>

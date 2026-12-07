@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import type { components } from '../../api/schema'
 import { usePolling } from '../../api/usePolling'
 import { useActiveOrg } from '../orgs'
@@ -118,8 +117,13 @@ function TaskList({ providerId }: { providerId: number }) {
 
 export default function OperatorPage() {
   const { providerMemberships, isPending } = useActiveOrg()
-  const [picked, setPicked] = useState(0)
-  const providerId = picked || providerMemberships[0]?.org.id || 0
+  const [params, setParams] = useSearchParams()
+  const requested = Number(params.get('provider'))
+  const providerId =
+    (
+      providerMemberships.find((membership) => membership.org.id === requested) ??
+      providerMemberships[0]
+    )?.org.id ?? 0
 
   if (isPending) return <div>Loading…</div>
   if (providerMemberships.length === 0) {
@@ -141,7 +145,7 @@ export default function OperatorPage() {
       {providerMemberships.length > 1 && (
         <label>
           Provider{' '}
-          <select value={providerId} onChange={(e) => setPicked(Number(e.target.value))}>
+          <select value={providerId} onChange={(e) => setParams({ provider: e.target.value })}>
             {providerMemberships.map((m) => (
               <option key={m.org.id} value={m.org.id}>
                 {m.org.name}

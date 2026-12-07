@@ -5,7 +5,7 @@ import { api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { orgKey, useActiveOrg } from '../orgs'
 import { formatKst } from '../orgs/applications'
-import { STATE, messageOf, thumb } from './shared'
+import { STATE, messageOf, operatorTasksPath, thumb } from './shared'
 
 /**
  * M8: history with filters (LOAN-HISTORY-01..05). /history is the active org's (client QA #6),
@@ -201,7 +201,7 @@ export default function HistoryPage() {
 
   return (
     <div className="page narrow">
-      {providerId > 0 && <Link to="/operator">← Operator tasks</Link>}
+      {providerId > 0 && <Link to={operatorTasksPath(providerId)}>← Operator tasks</Link>}
       <h1>
         {providerId ? 'All reservations' : 'History'}
         {name && `: ${name}`}

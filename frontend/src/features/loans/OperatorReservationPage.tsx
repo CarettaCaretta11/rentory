@@ -5,6 +5,7 @@ import { api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { usePolling } from '../../api/usePolling'
 import { formatKst } from '../orgs/applications'
+import { CorrectUnit, CorrectionsList } from './Corrections'
 import { STATE, check, messageOf, thumb, toggle } from './shared'
 
 /**
@@ -375,10 +376,17 @@ function Returns({ ctx, queryKey }: { ctx: Ctx; queryKey: unknown[] }) {
               <a key={p.id} href={p.url} target="_blank" rel="noreferrer">
                 <img src={p.url} alt={`Inspection photo ${p.id}`} style={thumb} />
               </a>
-            ))}
+            ))}{' '}
+            <CorrectUnit
+              providerId={ctx.providerId}
+              base={ctx.base}
+              reservationId={v.reservation_id}
+              unit={u}
+            />
           </li>
         ))}
       </ul>
+      <CorrectionsList corrections={v.corrections ?? []} />
       {open.map((q) => (
         <OnlineRequest key={q.id} ctx={ctx} q={q} numberOf={numberOf} />
       ))}

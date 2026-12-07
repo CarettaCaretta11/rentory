@@ -32,6 +32,7 @@ class LoanEventKind(StrEnum):
     EXTENSION_CANCELLED = "extension_cancelled"
     EXTENSION_EXPIRED = "extension_expired"  # by the M7 job at the deadline, no actor
     PERSON_IN_CHARGE_CHANGED = "person_in_charge_changed"  # comment: old -> new (S3)
+    CORRECTED = "corrected"  # M11 factual correction; comment: what changed and why
 
 
 class LoanEvent(Base):
@@ -154,3 +155,31 @@ class InspectionPhoto(Base):
     )
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="RESTRICT"))
     file_ref: Mapped[str] = mapped_column(String(255), unique=True)
+
+
+class CorrectionField(StrEnum):
+    COLLECTED_AT = "collected_at"
+    INSPECTION_RESULT = "inspection_result"
+
+
+class LoanCorrection(Base):
+    """A factual correction of one returned unit (M11: RETURN-INSPECT-08, BR-06).
+
+    The unit's row holds the corrected value; these rows keep every earlier value, so the first
+    correction of a field holds the original. Values are stored as text: an ISO time for
+    collected_at, "normal" or "damaged: <what>" for inspection_result.
+    """
+
+    __tablename__ = "loan_corrections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reservation_id: Mapped[int] = mapped_column(
+        ForeignKey("reservations.id", ondelete="CASCADE"), index=True
+    )
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="RESTRICT"))
+    field: Mapped[CorrectionField] = mapped_column(str_enum(CorrectionField))
+    old_value: Mapped[str] = mapped_column(String(1100))
+    new_value: Mapped[str] = mapped_column(String(1100))
+    reason: Mapped[str] = mapped_column(String(1000))
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

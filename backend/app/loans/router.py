@@ -15,14 +15,16 @@ from fastapi import (
 )
 from pydantic import AwareDatetime, TypeAdapter, ValidationError
 
+from app.auth.deps import CurrentSession
 from app.core import storage
 from app.core.db import DbSession
 from app.core.time import utcnow
-from app.loans import extensions, history, returns, service, tasks
+from app.loans import corrections, extensions, history, returns, service, tasks
 from app.loans.models import InspectionPhoto, ReturnPhoto
 from app.loans.schemas import (
     CancelReturnIn,
     CollectIn,
+    CorrectionIn,
     ExtensionIn,
     ExtensionView,
     HistoryDetail,
@@ -300,6 +302,23 @@ def inspect(
     now = utcnow()
     returns.inspect(db, r, op.user_id, asset_id, result, reason, inspected_at, comment, files, now)
     db.commit()  # if it fails the photos stay on disk, like request_return()
+    return returns.operator_view(db, r, _operator_url(provider_id, reservation_id))
+
+
+@router.post("/providers/{provider_id}/reservations/{reservation_id}/corrections")
+def correct(
+    provider_id: int,
+    reservation_id: int,
+    body: CorrectionIn,
+    op: Operator,
+    sess: CurrentSession,
+    db: DbSession,
+) -> ReturnView:
+    """M11 (RETURN-INSPECT-08, BR-06): correct one unit's collection time or inspection result.
+    Needs re-auth: action `loan.correct`, target `"<reservation id>:<asset id>"`."""
+    r = service.get_for_provider(db, provider_id, reservation_id)
+    corrections.correct(db, sess, r, op.user_id, body, utcnow())
+    db.commit()
     return returns.operator_view(db, r, _operator_url(provider_id, reservation_id))
 
 

@@ -47,21 +47,42 @@ Then links inside emails point to the public site instead of localhost.
 
 ## 3. Demo accounts
 
-Every account uses the password `DEMO_ACCOUNT_PASSWORD` from `.env.demo`.
+Every account uses the password `DEMO_ACCOUNT_PASSWORD` from `.env.demo` (on Render:
+`SEED_PASSWORD`).
 
 | Email | Who |
 |---|---|
-| `admin@kaist.ac.kr` | Platform Admin |
-| `clubs.op1@kaist.ac.kr` | Clubs Union, Provider Admin |
-| `clubs.op2@kaist.ac.kr` | Clubs Union, Provider Operator |
-| `alice@kaist.ac.kr` | Climbing club, Owner |
-| `bob@kaist.ac.kr` | Climbing club, Viewer |
+| `admin@kaist.ac.kr` | Platform Admin (reviews organization applications) |
+| `clubs.op1@kaist.ac.kr` | KAIST Clubs Union, Provider Admin |
+| `clubs.op2@kaist.ac.kr` | KAIST Clubs Union, Provider Operator |
+| `sports.op1@kaist.ac.kr` | KAIST Sports Center, Provider Admin |
+| `sports.op2@kaist.ac.kr` | KAIST Sports Center, Provider Operator |
+| `alice@kaist.ac.kr` | KAIST Climbing Club, Owner |
+| `carol@kaist.ac.kr` | KAIST Climbing Club, Editor |
+| `bob@kaist.ac.kr` | KAIST Climbing Club, Viewer |
+| `dave@kaist.ac.kr` | KAIST Film Society, Owner |
 
-New signups also work: the 6-digit code arrives in the `/mail/` inbox.
+New signups also work: the 6-digit code arrives in the `/mail/` inbox (login `MP_UI_AUTH` /
+`DEMO_MAIL_LOGIN`).
 
-The demo data also includes the KAIST Clubs Union catalog (folding chairs, folding tables, camping
-tents and Bluetooth speakers, 17 units in total) and its counter ("Clubs Union office", Student
-Center 2F), so reservations work right away.
+**Catalogs.** KAIST Clubs Union: folding chairs, folding tables, camping tents and Bluetooth
+speakers (17 units, counter "Clubs Union office", Student Center 2F). KAIST Sports Center:
+basketballs (everyone), badminton sets (individuals only) and team bibs (organizations only), with
+tags, counter "Sports Center front desk".
+
+**Reservations in every stage** (`app/demo_data.py`). Their purpose starts with `[Demo]`:
+
+| Stage | Borrower | Try this as |
+|---|---|---|
+| Pending approval (Clubs Union and Sports Center) | Climbing Club, Film Society | clubs.op2 / sports.op2: approve or reject |
+| Confirmed, ready for pickup | Climbing Club (Alice) | clubs.op2: hand over during counter hours (weekdays 12:00-18:00 KST) |
+| On loan | Film Society (Dave) | dave: return request with photos or an extension; clubs.op2: collect and inspect |
+| Partly returned | Alice (personal) | clubs.op2: collect and inspect the second speaker |
+| Overdue | Film Society (Dave) | clubs.op2: Overdue list, collect late |
+
+The ready-for-pickup one keeps its pickup window open until an hour before its return time, so
+it can be handed over on any counter day that week. When none of the `[Demo]` reservations is
+still open, the next start adds a fresh set.
 
 ## 4. Stop, update, reset
 

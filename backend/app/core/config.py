@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     session_absolute_hours: int = 12
     cookie_secure: bool = False  # must be True in prod (HTTPS only)
 
+    # New-device check (D7, AUTH-SESSION-08): a password login from a browser that isn't
+    # remembered also needs a code sent by email. Set NEW_DEVICE_EMAIL_CHECK=false to skip it.
+    new_device_email_check: bool = True
+
     # CSRF (SEC-POLICY-18): state-changing requests must carry the X-Rentory-CSRF header
     csrf_enforce: bool = True
 

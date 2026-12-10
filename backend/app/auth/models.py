@@ -55,6 +55,11 @@ class UserSession(Base):
     last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # absolute 12 h cap
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The remembered browser this login skipped the emailed code with, or was remembered
+    # at. Revoking that browser ends the session too (D7, AUTH-SESSION-08).
+    trusted_device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("trusted_devices.id", ondelete="SET NULL"), index=True
+    )
 
 
 class SignupCode(Base):
@@ -130,5 +135,38 @@ class PasswordReset(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TrustedDevice(Base):
+    """A browser the user chose to remember (D7). Its cookie holds a random token; only the
+    SHA-256 is stored. Trusted for 90 days from `created_at`, never extended (SEC-POLICY-15)."""
+
+    __tablename__ = "trusted_devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LoginChallenge(Base):
+    """A login whose password was right but that still waits for the emailed code (D7,
+    AUTH-SESSION-08). The browser holds a random token in a cookie; only hashes are stored."""
+
+    __tablename__ = "login_challenges"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    code_hash: Mapped[str] = mapped_column(String(64))  # of the newest code only
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # kept on resend
+    last_sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    sent_count: Mapped[int] = mapped_column(default=1)
+    failed_count: Mapped[int] = mapped_column(default=0)
     invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

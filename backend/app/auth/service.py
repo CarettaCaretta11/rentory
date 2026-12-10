@@ -15,10 +15,12 @@ from zxcvbn import zxcvbn
 from app.auth.models import (
     AccountState,
     AuthFailure,
+    LoginChallenge,
     PasswordReset,
     ReauthGrant,
     SignupCode,
     SignupTicket,
+    TrustedDevice,
     User,
     UserSession,
 )
@@ -71,7 +73,7 @@ def _hash_token(token: str) -> str:
 MAX_SESSIONS = 5  # per account (SEC-POLICY-13)
 
 
-def create_session(db: Session, user: User) -> str:
+def create_session(db: Session, user: User, *, trusted_device_id: int | None = None) -> str:
     """Create a session and return the RAW token (goes into the cookie, never into the DB).
 
     At most MAX_SESSIONS live sessions per account: a login over the limit ends the session
@@ -102,6 +104,7 @@ def create_session(db: Session, user: User) -> str:
             created_at=now,
             last_active_at=now,
             expires_at=now + timedelta(hours=settings.session_absolute_hours),
+            trusted_device_id=trusted_device_id,
         )
     )
     db.commit()
@@ -154,6 +157,32 @@ def resolve_session(
         sess.last_active_at = now
         db.commit()
     return sess
+
+
+def end_pending_logins(db: Session, user_id: int) -> None:
+    """A login still waiting for its emailed code stops working when the password or the
+    account state changes meanwhile (AUTH-SESSION-09). Does not commit."""
+    db.execute(
+        update(LoginChallenge)
+        .where(
+            LoginChallenge.user_id == user_id,
+            LoginChallenge.used_at.is_(None),
+            LoginChallenge.invalidated_at.is_(None),
+        )
+        .values(invalidated_at=utcnow())
+    )
+
+
+def end_device_trust(db: Session, user_id: int) -> None:
+    """Forget every remembered browser of the account and end its pending logins: after a
+    password reset (AUTH-USER-13) and when the account is deleted (AUTH-USER-17). The caller
+    ends the sessions. Does not commit."""
+    db.execute(
+        update(TrustedDevice)
+        .where(TrustedDevice.user_id == user_id, TrustedDevice.revoked_at.is_(None))
+        .values(revoked_at=utcnow())
+    )
+    end_pending_logins(db, user_id)
 
 
 def revoke_session(db: Session, sess: UserSession) -> None:
@@ -614,6 +643,7 @@ def change_password(db: Session, session: UserSession, new_password: str) -> Non
         )
         .values(revoked_at=now)
     )
+    end_pending_logins(db, user.id)  # AUTH-SESSION-09
     queue_email(  # AUTH-NOTICE-03; never put a password or a link that logs in into it
         db,
         to_email=user.email,
@@ -759,6 +789,7 @@ def complete_password_reset(db: Session, token: str, new_password: str) -> None:
 
     user.password_hash = hash_password(new_password)
     row.used_at = now
+    end_device_trust(db, user.id)  # remembered browsers are forgotten too (AUTH-USER-13)
     db.execute(
         update(UserSession)
         .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))

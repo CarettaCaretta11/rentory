@@ -3,6 +3,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { useLogout, useMe, type Me } from '../features/auth/useMe'
+import { WithdrawalPendingPage, type Account } from '../features/auth/withdrawal'
 import {
   ActiveOrgSelector,
   OrgScopeProvider,
@@ -30,6 +31,9 @@ export default function AppLayout() {
 
   if (me.isPending) return <p className="page">Loading…</p>
   if (!me.data) return <Navigate to="/login" replace />
+  // An account that is being deleted can only keep the account or log out (D9).
+  const account: Account = me.data
+  if (account.account_state === 'withdrawal_pending') return <WithdrawalPendingPage me={account} />
 
   return (
     <OrgScopeProvider key={me.data.id} userId={me.data.id}>

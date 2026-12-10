@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.auth.models import AccountState
+
 
 class UserOut(BaseModel):
     """Never add password_hash, TOTP secrets or session data here (AUTH-USER-06)."""
@@ -14,6 +16,19 @@ class UserOut(BaseModel):
     student_id: str
     is_platform_admin: bool
     email_notifications: bool
+    # "withdrawal_pending" = the account is being deleted; the app then only offers to
+    # keep it (until `withdrawal_deadline`) or to log out (D9).
+    account_state: AccountState
+    withdrawal_deadline: datetime | None
+
+
+class WithdrawalCheck(BaseModel):
+    """What deleting the account would do right now (AUTH-USER-15/16)."""
+
+    blockers: list[str]  # non-empty = the request is refused until these are settled
+    will_cancel: list[str]  # numbers of personal reservations before pickup
+    will_leave: list[str]  # names of the clubs and providers the user leaves
+    grace_hours: int
 
 
 class LoginIn(BaseModel):

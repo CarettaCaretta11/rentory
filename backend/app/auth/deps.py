@@ -58,3 +58,26 @@ def get_untouched_session(request: Request, db: DbSession) -> UserSession:
 
 
 UntouchedSession = Annotated[UserSession, Depends(get_untouched_session)]
+
+
+def get_restricted_session(request: Request, db: DbSession) -> UserSession:
+    """Like get_current_session, but also lets in an account that is Withdrawal pending.
+
+    Only for the endpoints such an account may still use (AUTH-USER-18): /auth/me, logout,
+    and cancelling the withdrawal. Everything else keeps `CurrentUser`, which answers 401."""
+    token = request.cookies.get(settings.session_cookie_name)
+    touch = request.headers.get(BACKGROUND_HEADER) != "1"
+    sess = resolve_session(db, token, touch=touch, restricted=True) if token else None
+    if sess is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+    return sess
+
+
+def get_restricted_user(
+    sess: Annotated[UserSession, Depends(get_restricted_session)], db: DbSession
+) -> User:
+    return db.get(User, sess.user_id)
+
+
+RestrictedSession = Annotated[UserSession, Depends(get_restricted_session)]
+RestrictedUser = Annotated[User, Depends(get_restricted_user)]

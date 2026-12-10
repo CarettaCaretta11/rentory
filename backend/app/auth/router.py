@@ -8,7 +8,14 @@ reset, TOTP setup, recovery codes, re-auth, session list.
 from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import select
 
-from app.auth.deps import CurrentSession, CurrentUser, UntouchedSession
+from app.auth import withdrawal
+from app.auth.deps import (
+    CurrentSession,
+    CurrentUser,
+    RestrictedSession,
+    RestrictedUser,
+    UntouchedSession,
+)
 from app.auth.models import User
 from app.auth.schemas import (
     LoginIn,
@@ -24,6 +31,7 @@ from app.auth.schemas import (
     SignupTicketOut,
     SignupVerifyIn,
     UserOut,
+    WithdrawalCheck,
 )
 from app.auth.service import (
     FieldError,
@@ -67,7 +75,9 @@ def set_session_cookie(response: Response, token: str) -> None:
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: CurrentUser) -> User:
+def me(user: RestrictedUser) -> User:
+    """Also answers for an account that is being deleted (`account_state`), so the app can
+    show the "keep my account" page. Every other endpoint refuses such an account."""
     return user
 
 
@@ -81,7 +91,7 @@ def login(body: LoginIn, db: DbSession, response: Response) -> User:
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(sess: CurrentSession, db: DbSession, response: Response) -> None:
+def logout(sess: RestrictedSession, db: DbSession, response: Response) -> None:
     revoke_session(db, sess)  # server-side revoke, not just clearing the cookie (AUTH-SESSION-07)
     response.delete_cookie(settings.session_cookie_name, path="/")
 
@@ -126,6 +136,33 @@ def password_change(body: PasswordChangeIn, sess: CurrentSession, db: DbSession)
         change_password(db, sess, body.new_password)
     except FieldError as e:
         raise field_error(e) from None
+
+
+@router.get("/withdrawal", response_model=WithdrawalCheck)
+def withdrawal_check(user: CurrentUser, db: DbSession) -> WithdrawalCheck:
+    """What deleting my account would do, and what blocks it right now (AUTH-USER-15/16)."""
+    return withdrawal.check(db, user)
+
+
+@router.post("/withdrawal", status_code=status.HTTP_204_NO_CONTENT)
+def withdrawal_request(sess: CurrentSession, db: DbSession, response: Response) -> None:
+    """Delete my account. Needs re-auth first: action "auth.withdrawal", target = my user
+    id. 409 while a blocker remains. Otherwise cancels my personal reservations before
+    pickup, removes me from every club and provider, logs me out everywhere and starts the
+    720-hour grace period (AUTH-USER-17)."""
+    withdrawal.request_withdrawal(db, sess, sess.user_id)
+    db.commit()
+    response.delete_cookie(settings.session_cookie_name, path="/")
+
+
+@router.post("/withdrawal/cancel", response_model=UserOut)
+def withdrawal_cancel(sess: RestrictedSession, db: DbSession, response: Response) -> User:
+    """Keep my account after all, before the deadline. The account and its personal
+    organization come back; memberships and cancelled reservations don't. Ends the old
+    sessions and issues a new one (AUTH-USER-19)."""
+    user = withdrawal.cancel_withdrawal(db, sess.user_id)
+    set_session_cookie(response, create_session(db, user))
+    return user
 
 
 @router.post("/password-reset", status_code=status.HTTP_202_ACCEPTED)

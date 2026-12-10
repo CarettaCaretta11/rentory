@@ -108,11 +108,33 @@ def create_session(db: Session, user: User) -> str:
     return token
 
 
-def resolve_session(db: Session, token: str, *, touch: bool = True) -> UserSession | None:
+def withdrawal_expired(user: User, now: datetime) -> bool:
+    """True from the end of the 720 h grace period on (BR-ACCOUNT-02; expiry excluded)."""
+    return (
+        user.account_state == AccountState.WITHDRAWAL_PENDING
+        and user.withdrawal_deadline is not None
+        and now >= user.withdrawal_deadline
+    )
+
+
+def close_expired_withdrawal(db: Session, user: User | None) -> None:
+    """From the deadline on the account is Deletion in progress: no login, no password
+    reset, no recovery (AUTH-USER-20). Checked whenever the account is looked up for
+    those, so no timed job is needed. Does not commit."""
+    if user is not None and withdrawal_expired(user, utcnow()):
+        user.account_state = AccountState.DELETION_IN_PROGRESS
+        db.flush()
+
+
+def resolve_session(
+    db: Session, token: str, *, touch: bool = True, restricted: bool = False
+) -> UserSession | None:
     """Return the live session for a raw token, or None if unknown/revoked/expired.
 
     Deadlines: start included, expiry excluded (SEC-POLICY-19).
     `touch=False` for background polling, which must NOT extend the idle timer.
+    `restricted=True` also accepts an account that is Withdrawal pending and still inside
+    its grace period: only the few endpoints such a user may call pass it (AUTH-USER-18).
     """
     sess = db.scalar(select(UserSession).where(UserSession.token_hash == _hash_token(token)))
     if sess is None or sess.revoked_at is not None:
@@ -122,9 +144,12 @@ def resolve_session(db: Session, token: str, *, touch: bool = True) -> UserSessi
     if now >= sess.expires_at or now >= idle_deadline:
         return None
     user = db.get(User, sess.user_id)
-    if user is None or user.account_state != AccountState.ACTIVE:
-        # TODO(Dat): Withdrawal-pending users get a restricted state (BR-ACCOUNT-02), not None.
+    if user is None:
         return None
+    if user.account_state != AccountState.ACTIVE:
+        pending = user.account_state == AccountState.WITHDRAWAL_PENDING
+        if not (restricted and pending and not withdrawal_expired(user, now)):
+            return None
     if touch:
         sess.last_active_at = now
         db.commit()
@@ -205,19 +230,26 @@ def clear_password_failures(db: Session, email: str) -> None:
     )
 
 
+LOGIN_ELIGIBLE = (AccountState.ACTIVE, AccountState.WITHDRAWAL_PENDING)
+
+
 def log_in(db: Session, raw_email: str, password: str) -> User:
     """Check email + password and return the user. The router then creates the session.
 
     Unknown email, wrong password and an account that is not active all get the same 401,
     so the answer never reveals whether an email is registered. Commits.
+
+    A Withdrawal-pending account may log in until its deadline; its session only reaches
+    the restricted endpoints (see resolve_session, AUTH-USER-18).
     """
     wrong = HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password.")
     email = normalize_email(raw_email)
     if len(email) > 254:  # longer than any stored email, and than auth_failures.email
         raise wrong
     user = db.scalar(select(User).where(User.email == email))
-    if user is not None and user.account_state != AccountState.ACTIVE:
-        user = None  # TODO(Dat, D9): withdrawal-pending users log in to a restricted state
+    close_expired_withdrawal(db, user)
+    if user is not None and user.account_state not in LOGIN_ELIGIBLE:
+        user = None
     if not check_password_limited(db, email, user, password):
         raise wrong
     clear_password_failures(db, email)
@@ -667,6 +699,7 @@ def request_password_reset(db: Session, raw_email: str) -> None:
             old.invalidated_at = now
 
     user = db.scalar(select(User).where(User.email == email))
+    close_expired_withdrawal(db, user)  # AUTH-USER-20: no reset from the deadline on
     eligible = user is not None and user.account_state in RESET_ELIGIBLE
     token = secrets.token_urlsafe(32)
     link = f"{settings.frontend_url}/reset-password?token={token}"
@@ -716,6 +749,7 @@ def complete_password_reset(db: Session, token: str, new_password: str) -> None:
     ):
         raise invalid
     user = db.get(User, row.user_id)
+    close_expired_withdrawal(db, user)
     if user is None or user.account_state not in RESET_ELIGIBLE:
         raise invalid
     try:

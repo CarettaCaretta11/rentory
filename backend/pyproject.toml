@@ -16,6 +16,9 @@ dependencies = [
     "python-multipart>=0.0.9",
     "pillow>=12.2",
     "zxcvbn>=4.5",
+    "pyotp>=2.9",
+    "cryptography>=42",
+    "segno>=1.6",
 ]
 
 [project.optional-dependencies]

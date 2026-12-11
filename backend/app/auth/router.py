@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
-from app.auth import devices, withdrawal
+from app.auth import devices, totp, withdrawal
 from app.auth.deps import (
     CurrentSession,
     CurrentUser,
@@ -21,6 +21,7 @@ from app.auth.models import User
 from app.auth.schemas import (
     LoginIn,
     LoginStepOut,
+    LoginTotpIn,
     LoginVerifyIn,
     NotificationSettingsIn,
     PasswordChangeIn,
@@ -28,11 +29,15 @@ from app.auth.schemas import (
     PasswordResetRequestIn,
     ProfileIn,
     ReauthIn,
+    RecoveryCodesOut,
     SessionOut,
     SignupCodeIn,
     SignupCompleteIn,
     SignupTicketOut,
     SignupVerifyIn,
+    TotpActivateIn,
+    TotpSetupOut,
+    TotpStatusOut,
     TrustedDeviceOut,
     UserOut,
     WithdrawalCheck,
@@ -103,23 +108,46 @@ def login(body: LoginIn, request: Request, db: DbSession, response: Response):
     """Email + password. 401 with one generic message for any wrong input, 429 while the
     email is restricted after 5 failures (SEC-POLICY-11).
 
-    200 with the user: logged in. 202 `{"step": "email_code"}`: this browser is not remembered,
-    so a 6-digit code was emailed; finish with POST /auth/login/verify (AUTH-SESSION-08).
+    200 with the user: logged in. 202 `{"step": "totp"}`: the account has two-factor
+    authentication; send the app's code to POST /auth/login/totp. 202 `{"step":
+    "email_code"}`: this browser is not remembered, so a 6-digit code was emailed; finish
+    with POST /auth/login/verify (AUTH-SESSION-08).
     """
     user = log_in(db, body.email, body.password)
-    device = None
-    if settings.new_device_email_check:
-        device = devices.find_trusted_device(
-            db, user.id, request.cookies.get(devices.TRUSTED_COOKIE)
+    device = devices.find_trusted_device(db, user.id, request.cookies.get(devices.TRUSTED_COOKIE))
+    needs_email = settings.new_device_email_check and device is None
+    needs_totp = totp.is_enabled(db, user.id)  # never skipped, also on a remembered browser
+    if needs_totp or needs_email:
+        token = devices.start_challenge(
+            db, user, needs_totp=needs_totp, needs_email=needs_email, trusted_device=device
         )
-        if device is None:
-            token = devices.start_challenge(db, user)
-            pending = JSONResponse(LoginStepOut().model_dump(), status.HTTP_202_ACCEPTED)
-            _cookie(pending, devices.PENDING_COOKIE, token, int(CODE_TTL.total_seconds()))
-            return pending
+        step = LoginStepOut(step="totp" if needs_totp else "email_code")
+        pending = JSONResponse(step.model_dump(), status.HTTP_202_ACCEPTED)
+        # Long enough for both steps; the server enforces each step's own 10 minutes.
+        _cookie(pending, devices.PENDING_COOKIE, token, 2 * int(CODE_TTL.total_seconds()))
+        return pending
     set_session_cookie(
         response, create_session(db, user, trusted_device_id=device.id if device else None)
     )
+    return user
+
+
+@router.post("/login/totp", response_model=UserOut, responses={202: {"model": LoginStepOut}})
+def login_totp(body: LoginTotpIn, request: Request, db: DbSession, response: Response):
+    """Two-factor step of a login: the 6-digit code from the authenticator app, or an 8-digit
+    recovery code (each works once). 200 with the user: logged in. 202 `{"step":
+    "email_code"}`: this browser is not remembered, so a code was emailed next. 400 on a wrong
+    code, 401 once the pending login is over, 429 after 10 wrong codes in 10 min."""
+    try:
+        user, done, device_id = devices.verify_totp(
+            db, request.cookies.get(devices.PENDING_COOKIE), body.code
+        )
+    except FieldError as e:
+        raise field_error(e) from None
+    if not done:
+        return JSONResponse(LoginStepOut().model_dump(), status.HTTP_202_ACCEPTED)
+    set_session_cookie(response, create_session(db, user, trusted_device_id=device_id))
+    response.delete_cookie(devices.PENDING_COOKIE, path="/")
     return user
 
 
@@ -332,6 +360,47 @@ def signup_complete(body: SignupCompleteIn, db: DbSession, response: Response) -
         raise field_error(e) from None
     set_session_cookie(response, create_session(db, user))
     return user
+
+
+# --- Two-factor authentication (D3). Setup only: login does not ask for a code yet. ---------
+
+
+@router.get("/totp", response_model=TotpStatusOut)
+def totp_status(user: CurrentUser, db: DbSession) -> dict:
+    """Is two-factor authentication on for me, and how many recovery codes are left?"""
+    return totp.totp_status(db, user)
+
+
+@router.post("/totp/setup", response_model=TotpSetupOut)
+def totp_setup(sess: CurrentSession, db: DbSession) -> dict:
+    """Start setting up an authenticator app: returns the QR code and the manual key once.
+    Needs re-auth first: action "auth.totp.setup", target = my user id. The setup stays
+    pending for 10 minutes until /totp/activate confirms it (AUTH-TOTP-01/02)."""
+    return totp.start_setup(db, sess)
+
+
+@router.post("/totp/activate", response_model=RecoveryCodesOut)
+def totp_activate(body: TotpActivateIn, user: CurrentUser, db: DbSession) -> RecoveryCodesOut:
+    """Confirm the pending setup with the app's current code. Turns two-factor authentication
+    on and returns the 10 recovery codes, shown this one time (AUTH-TOTP-02/05)."""
+    try:
+        return RecoveryCodesOut(recovery_codes=totp.activate(db, user, body.code))
+    except FieldError as e:
+        raise field_error(e) from None
+
+
+@router.delete("/totp", status_code=status.HTTP_204_NO_CONTENT)
+def totp_disable(sess: CurrentSession, db: DbSession) -> None:
+    """Turn two-factor authentication off and discard the recovery codes. Needs re-auth
+    first: action "auth.totp.disable", target = my user id (AUTH-TOTP-04)."""
+    totp.disable(db, sess)
+
+
+@router.post("/totp/recovery-codes", response_model=RecoveryCodesOut)
+def totp_recovery_codes(sess: CurrentSession, db: DbSession) -> RecoveryCodesOut:
+    """Replace my recovery codes; the old ones stop working and my other devices are logged
+    out. Needs re-auth first: action "auth.totp.recovery", target = my user id (AUTH-TOTP-10)."""
+    return RecoveryCodesOut(recovery_codes=totp.reissue_recovery_codes(db, sess))
 
 
 @dev_router.get("/users", response_model=list[UserOut])

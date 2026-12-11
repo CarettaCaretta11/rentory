@@ -20,6 +20,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.auth import totp
 from app.auth.models import AuthFailure, LoginChallenge, TrustedDevice, User, UserSession
 from app.auth.service import (
     CODE_MAX_FAILURES,
@@ -41,6 +42,7 @@ PENDING_COOKIE = "rentory_login"  # the pending login (10 min)
 TRUSTED_COOKIE = "rentory_trusted"  # a remembered browser (90 days)
 TRUST_TTL = timedelta(days=90)  # SEC-POLICY-15: from registration, not extended by use
 LOGIN_CODE = "login_code"  # AuthFailure.kind
+TOTP_CODE = "totp_code"  # AuthFailure.kind: wrong app or recovery code at login (D3)
 MAX_SENDS = 3  # codes per pending login, the first one included (SEC-POLICY-06)
 MAX_CODES_PER_WINDOW = 6  # login codes per account in ISSUE_WINDOW, over all pending logins
 REAUTH_DEVICE_REVOKE = "auth.device.revoke"  # re-auth action; target = the trusted device id
@@ -136,11 +138,24 @@ def _codes_sent_recently(db: Session, user_id: int, now: datetime) -> int:
     )
 
 
-def start_challenge(db: Session, user: User) -> str:
-    """The password was right but the browser isn't trusted: email a code and return the raw
-    pending-login token for the cookie. Any earlier pending login of the account ends. Commits."""
+def start_challenge(
+    db: Session,
+    user: User,
+    *,
+    needs_totp: bool = False,
+    needs_email: bool = True,
+    trusted_device: TrustedDevice | None = None,
+) -> str:
+    """The password was right but more is needed: the authenticator code (`needs_totp`), the
+    emailed code (`needs_email`), or both, in that order. Returns the raw pending-login token
+    for the cookie. Any earlier pending login of the account ends. Commits.
+
+    Without a two-factor step the code is emailed right away; with one it is emailed only
+    after that step passes (`verify_totp`).
+    """
     now = utcnow()
-    if _codes_sent_recently(db, user.id, now) >= MAX_CODES_PER_WINDOW:
+    email_now = needs_email and not needs_totp
+    if needs_email and _codes_sent_recently(db, user.id, now) >= MAX_CODES_PER_WINDOW:
         raise TOO_MANY
     db.execute(
         update(LoginChallenge)
@@ -160,9 +175,14 @@ def start_challenge(db: Session, user: User) -> str:
             created_at=now,
             expires_at=now + CODE_TTL,
             last_sent_at=now,
+            sent_count=1 if email_now else 0,
+            needs_totp=needs_totp,
+            needs_email=needs_email,
+            trusted_device_id=trusted_device.id if trusted_device else None,
         )
     )
-    _send_code(db, user, code)
+    if email_now:
+        _send_code(db, user, code)
     db.commit()
     return token
 
@@ -185,11 +205,65 @@ def _live_challenge(db: Session, raw_token: str | None, now: datetime) -> LoginC
     return row
 
 
+def _require_email_step(row: LoginChallenge) -> None:
+    """The emailed code comes after the two-factor step, never instead of it."""
+    if not row.needs_email or (row.needs_totp and row.totp_verified_at is None):
+        raise EXPIRED
+
+
+def verify_totp(db: Session, raw_token: str | None, code: str) -> tuple[User, bool, int | None]:
+    """The two-factor step of a pending login (D3: AUTH-TOTP-06/07, SEC-POLICY-09). Commits.
+
+    Returns (user, done, trusted device id). `done` = the login is complete and the router
+    creates the session; otherwise the emailed code is next, and it was just sent.
+    Wrong app codes and wrong recovery codes share one count: 5 end this login, 10 within
+    10 minutes restrict the account for 10 minutes.
+    """
+    now = utcnow()
+    row = _live_challenge(db, raw_token, now)
+    if not row.needs_totp or row.totp_verified_at is not None:
+        raise EXPIRED
+    user = db.get(User, row.user_id)
+    if is_locked(db, user.email, TOTP_CODE):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Too many wrong codes. Try again in 10 minutes."
+        )
+    if not totp.verify_login_code(db, user, code):
+        row.totp_failed_count += 1
+        if row.totp_failed_count >= CODE_MAX_FAILURES:
+            row.invalidated_at = now  # this login is over; the user starts again
+        db.add(AuthFailure(email=user.email, kind=TOTP_CODE, created_at=now))
+        db.commit()
+        raise FieldError(
+            "code",
+            "That code is not right. Enter the current code from your app, or a recovery code.",
+        )
+
+    row.totp_verified_at = now
+    close_expired_withdrawal(db, user)
+    if user.account_state not in LOGIN_ELIGIBLE:  # changed while the login was pending
+        row.invalidated_at = now
+        db.commit()
+        raise EXPIRED
+    if row.needs_email:
+        emailed = _new_code()
+        row.code_hash = _hash_code(user.email, emailed)
+        row.last_sent_at, row.sent_count = now, 1
+        row.expires_at = now + CODE_TTL  # the emailed code gets its own 10 minutes
+        _send_code(db, user, emailed)
+        db.commit()
+        return user, False, None
+    row.used_at = now
+    db.commit()
+    return user, True, row.trusted_device_id
+
+
 def resend_code(db: Session, raw_token: str | None) -> None:
     """Email a new code for the same pending login. The previous code stops working; the
     deadline and the count of wrong tries stay (SEC-POLICY-05/06/07). Commits."""
     now = utcnow()
     row = _live_challenge(db, raw_token, now)
+    _require_email_step(row)
     if now < row.last_sent_at + ISSUE_INTERVAL or row.sent_count >= MAX_SENDS:
         raise TOO_MANY
     user = db.get(User, row.user_id)
@@ -211,6 +285,7 @@ def verify_code(
     """
     now = utcnow()
     row = _live_challenge(db, raw_token, now)
+    _require_email_step(row)
     user = db.get(User, row.user_id)
     if is_locked(db, user.email, LOGIN_CODE):
         raise HTTPException(

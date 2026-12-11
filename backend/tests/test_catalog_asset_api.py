@@ -223,6 +223,7 @@ def test_versioned_edits_retire_and_reactivate_with_history(client, db, inventor
             "version": 3,
             "status": "normal",
             "reason": "Frame replaced and inspected",
+            "inspected": True,
         },
     )
     assert restored.status_code == 200, restored.text

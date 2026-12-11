@@ -34,6 +34,7 @@ class LoanEventKind(StrEnum):
     EXTENSION_EXPIRED = "extension_expired"  # by the M7 job at the deadline, no actor
     PERSON_IN_CHARGE_CHANGED = "person_in_charge_changed"  # comment: old -> new (S3)
     CORRECTED = "corrected"  # M11 factual correction; comment: what changed and why
+    LOSS_CLOSED = "loss_closed"  # M10: an unreturned unit confirmed lost; comment: unit: reason
 
 
 class LoanEvent(Base):

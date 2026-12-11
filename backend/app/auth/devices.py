@@ -42,7 +42,7 @@ PENDING_COOKIE = "rentory_login"  # the pending login (10 min)
 TRUSTED_COOKIE = "rentory_trusted"  # a remembered browser (90 days)
 TRUST_TTL = timedelta(days=90)  # SEC-POLICY-15: from registration, not extended by use
 LOGIN_CODE = "login_code"  # AuthFailure.kind
-TOTP_CODE = "totp_code"  # AuthFailure.kind: wrong app or recovery code at login (D3)
+TOTP_CODE = totp.TOTP_CODE  # AuthFailure.kind, shared with re-authentication
 MAX_SENDS = 3  # codes per pending login, the first one included (SEC-POLICY-06)
 MAX_CODES_PER_WINDOW = 6  # login codes per account in ISSUE_WINDOW, over all pending logins
 REAUTH_DEVICE_REVOKE = "auth.device.revoke"  # re-auth action; target = the trusted device id

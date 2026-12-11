@@ -214,12 +214,21 @@ def logout(sess: RestrictedSession, db: DbSession, response: Response) -> None:
 @router.post("/reauth", status_code=status.HTTP_204_NO_CONTENT)
 def reauth(body: ReauthIn, sess: UntouchedSession, db: DbSession) -> None:
     """Re-enter the password before ONE sensitive action on ONE target (SEC-POLICY-14).
+    An account with two-factor authentication on also sends `totp_code`: the app's code
+    or a recovery code. Without it the answer is 400 with field "totp_code".
 
     The grant lasts 5 minutes and is spent by `consume_reauth()` in the endpoint that does
     the action. Does not count as activity, so it never extends the session.
     """
     try:
-        grant_reauth(db, sess, password=body.password, action=body.action, target=body.target)
+        grant_reauth(
+            db,
+            sess,
+            password=body.password,
+            action=body.action,
+            target=body.target,
+            totp_code=body.totp_code,
+        )
     except FieldError as e:
         raise field_error(e) from None
 

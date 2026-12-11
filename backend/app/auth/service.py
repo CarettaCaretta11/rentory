@@ -539,16 +539,27 @@ REAUTH_TTL = timedelta(minutes=5)
 
 
 def grant_reauth(
-    db: Session, session: UserSession, *, password: str, action: str, target: str
+    db: Session,
+    session: UserSession,
+    *,
+    password: str,
+    action: str,
+    target: str,
+    totp_code: str | None = None,
 ) -> None:
     """Check the password again and record a grant for this session + action + target. Commits.
 
+    An account with two-factor authentication on must also give its app code or a recovery
+    code (SEC-POLICY-14: password and registered MFA); see totp.check_reauth_code.
     Wrong passwords share the login failure count and its 60 s restriction (SEC-POLICY-11).
     Nothing here touches the session's activity or expiry times (AUTH-SESSION-12).
     """
     user = db.get(User, session.user_id)
     if not check_password_limited(db, user.email, user, password):
         raise FieldError("password", "Wrong password.")
+    from app.auth import totp  # imported here: totp.py imports this module
+
+    totp.check_reauth_code(db, user, totp_code)
     clear_password_failures(db, user.email)
     now = utcnow()
     db.add(

@@ -9,10 +9,10 @@ import { ApiError } from '../../api/client'
  *     api.post(`/orgs/applications/${app.id}/approve`),
  *   )
  *
- * If the backend answers 403 "reauth_required", the user is asked for their password
- * (<ReauthHost />, mounted once in main.tsx), a grant is created with POST /auth/reauth, and
- * the request is sent again, once. `action` and `target` must be the same values the backend
- * passes to consume_reauth().
+ * If the backend answers 403 "reauth_required", the user is asked for their password, and for
+ * a two-factor code if they turned that on (<ReauthHost />, mounted once in main.tsx). A
+ * grant is created with POST /auth/reauth, and the request is sent again, once. `action` and
+ * `target` must be the same values the backend passes to consume_reauth().
  */
 
 export type ReauthRequest = {

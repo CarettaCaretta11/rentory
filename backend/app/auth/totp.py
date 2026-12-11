@@ -1,7 +1,8 @@
 """Two-factor authentication: authenticator setup and recovery codes (D3). Owner: Dat.
 
-This module covers turning TOTP on and off in the profile, and checking a code at login
-(`verify_login_code`; the login flow itself is in devices.py).
+This module covers turning TOTP on and off in the profile, checking a code at login
+(`verify_login_code`; the login flow itself is in devices.py) and at re-authentication
+(`check_reauth_code`, called by service.grant_reauth).
 
 SRS: AUTH-TOTP-01..05/10, SEC-POLICY-05/08/09/10/16. Client QA #1: TOTP is optional for
 everyone, so nothing here is mandatory for any role.
@@ -20,8 +21,8 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from app.auth.models import RecoveryCode, TotpAuthenticator, User, UserSession
-from app.auth.service import FieldError, consume_reauth
+from app.auth.models import AuthFailure, RecoveryCode, TotpAuthenticator, User, UserSession
+from app.auth.service import FieldError, consume_reauth, is_locked
 from app.core.config import settings
 from app.core.time import utcnow
 from app.notifications.service import queue_email
@@ -35,6 +36,10 @@ RECOVERY_CODE_DIGITS = 8
 REAUTH_TOTP_SETUP = "auth.totp.setup"  # re-auth actions; target = the user id
 REAUTH_TOTP_DISABLE = "auth.totp.disable"
 REAUTH_TOTP_RECOVERY = "auth.totp.recovery"
+
+# AuthFailure.kind: a wrong app or recovery code, at login or at re-authentication. One
+# shared count: 10 within 10 minutes restrict the account for 10 minutes (SEC-POLICY-09).
+TOTP_CODE = "totp_code"
 
 # Used only when ENV is dev or test and TOTP_ENC_KEY is not set, so local setups work.
 _DEV_KEY = base64.urlsafe_b64encode(b"rentory-dev-only-totp-key-32byte")
@@ -113,10 +118,11 @@ def is_enabled(db: Session, user_id: int) -> bool:
 
 
 def verify_login_code(db: Session, user: User, code: str) -> bool:
-    """Check the second factor at login (AUTH-TOTP-06/07, SEC-POLICY-08/10). Does not commit.
+    """Check the second factor at login or re-authentication (AUTH-TOTP-06/07,
+    SEC-POLICY-08/10). Does not commit.
 
-    Accepts the app's 6-digit code for the CURRENT 30 s step, once: a code that already logged
-    in is refused, also within its own step. Or one of the 8-digit recovery codes, which is
+    Accepts the app's 6-digit code for the CURRENT 30 s step, once: a code that was already
+    accepted is refused, also within its own step. Or one of the 8-digit recovery codes, which is
     spent by this call and reported to the owner by email.
     """
     now = utcnow()
@@ -141,7 +147,7 @@ def verify_login_code(db: Session, user: User, code: str) -> bool:
             db,
             user,
             "A recovery code was used",
-            "A recovery code was just used to log in to your Rentory account. Each code works "
+            "A recovery code was just used on your Rentory account. Each code works "
             "once; you can get a new set under Profile > Two-factor authentication.",
         )
         return True
@@ -152,6 +158,31 @@ def verify_login_code(db: Session, user: User, code: str) -> bool:
         return False
     row.last_used_step, row.last_used_at = step, now
     return True
+
+
+def check_reauth_code(db: Session, user: User, code: str | None) -> None:
+    """The second factor of a re-authentication (SEC-POLICY-14). Called once the password
+    was right. Does nothing for an account without two-factor authentication, so the first
+    registration needs the password only. Commits when it records a wrong code.
+    """
+    if not is_enabled(db, user.id):
+        return
+    if is_locked(db, user.email, TOTP_CODE):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Too many wrong codes. Try again in 10 minutes."
+        )
+    if not code or not code.strip():
+        raise FieldError(
+            "totp_code", "Enter the code from your authenticator app, or a recovery code."
+        )
+    if not verify_login_code(db, user, code):
+        db.add(AuthFailure(email=user.email, kind=TOTP_CODE, created_at=utcnow()))
+        db.commit()
+        raise FieldError(
+            "totp_code",
+            "That code is not right, or it was already used. Wait for the next code in your "
+            "app, or use a recovery code.",
+        )
 
 
 def totp_status(db: Session, user: User) -> dict:

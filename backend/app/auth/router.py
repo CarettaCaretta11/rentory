@@ -5,10 +5,11 @@ login exists. Dat adds: signup (email code), login (+ TOTP, + new-device email),
 reset, TOTP setup, recovery codes, re-auth, session list.
 """
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
-from app.auth import withdrawal
+from app.auth import devices, withdrawal
 from app.auth.deps import (
     CurrentSession,
     CurrentUser,
@@ -19,6 +20,8 @@ from app.auth.deps import (
 from app.auth.models import User
 from app.auth.schemas import (
     LoginIn,
+    LoginStepOut,
+    LoginVerifyIn,
     NotificationSettingsIn,
     PasswordChangeIn,
     PasswordResetConfirmIn,
@@ -30,10 +33,12 @@ from app.auth.schemas import (
     SignupCompleteIn,
     SignupTicketOut,
     SignupVerifyIn,
+    TrustedDeviceOut,
     UserOut,
     WithdrawalCheck,
 )
 from app.auth.service import (
+    CODE_TTL,
     FieldError,
     change_password,
     complete_password_reset,
@@ -81,13 +86,95 @@ def me(user: RestrictedUser) -> User:
     return user
 
 
-@router.post("/login", response_model=UserOut)
-def login(body: LoginIn, db: DbSession, response: Response) -> User:
+def _cookie(response: Response, key: str, value: str, max_age: int) -> None:
+    response.set_cookie(
+        key=key,
+        value=value,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        max_age=max_age,
+        path="/",
+    )
+
+
+@router.post("/login", response_model=UserOut, responses={202: {"model": LoginStepOut}})
+def login(body: LoginIn, request: Request, db: DbSession, response: Response):
     """Email + password. 401 with one generic message for any wrong input, 429 while the
-    email is restricted after 5 failures (SEC-POLICY-11)."""
+    email is restricted after 5 failures (SEC-POLICY-11).
+
+    200 with the user: logged in. 202 `{"step": "email_code"}`: this browser is not remembered,
+    so a 6-digit code was emailed; finish with POST /auth/login/verify (AUTH-SESSION-08).
+    """
     user = log_in(db, body.email, body.password)
-    set_session_cookie(response, create_session(db, user))
+    device = None
+    if settings.new_device_email_check:
+        device = devices.find_trusted_device(
+            db, user.id, request.cookies.get(devices.TRUSTED_COOKIE)
+        )
+        if device is None:
+            token = devices.start_challenge(db, user)
+            pending = JSONResponse(LoginStepOut().model_dump(), status.HTTP_202_ACCEPTED)
+            _cookie(pending, devices.PENDING_COOKIE, token, int(CODE_TTL.total_seconds()))
+            return pending
+    set_session_cookie(
+        response, create_session(db, user, trusted_device_id=device.id if device else None)
+    )
     return user
+
+
+@router.post("/login/verify", response_model=UserOut)
+def login_verify(body: LoginVerifyIn, request: Request, db: DbSession, response: Response) -> User:
+    """Finish a login with the emailed code. `remember` trusts this browser for 90 days, so
+    later logins from it skip the code (never the password). 400 on a wrong code, 401 once the
+    pending login is over (10 min, or 5 wrong codes), 429 after 10 wrong codes in 10 min."""
+    try:
+        user, device, device_token = devices.verify_code(
+            db, request.cookies.get(devices.PENDING_COOKIE), body.code, remember=body.remember
+        )
+    except FieldError as e:
+        raise field_error(e) from None
+    set_session_cookie(
+        response, create_session(db, user, trusted_device_id=device.id if device else None)
+    )
+    response.delete_cookie(devices.PENDING_COOKIE, path="/")
+    if device_token:
+        _cookie(
+            response, devices.TRUSTED_COOKIE, device_token, int(devices.TRUST_TTL.total_seconds())
+        )
+    return user
+
+
+@router.post("/login/resend", status_code=status.HTTP_204_NO_CONTENT)
+def login_resend(request: Request, db: DbSession) -> None:
+    """Email a new code for the pending login; the previous one stops working. 429 within 60 s
+    of the last one or after 3 codes (SEC-POLICY-06)."""
+    devices.resend_code(db, request.cookies.get(devices.PENDING_COOKIE))
+
+
+@router.get("/trusted-devices", response_model=list[TrustedDeviceOut])
+def trusted_devices(request: Request, user: CurrentUser, db: DbSession) -> list[TrustedDeviceOut]:
+    """The browsers I chose to remember, newest first."""
+    here = devices.find_trusted_device(db, user.id, request.cookies.get(devices.TRUSTED_COOKIE))
+    return [
+        TrustedDeviceOut(
+            id=d.id,
+            created_at=d.created_at,
+            expires_at=d.expires_at,
+            current=here is not None and d.id == here.id,
+        )
+        for d in devices.list_devices(db, user.id)
+    ]
+
+
+@router.delete("/trusted-devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
+def trusted_device_revoke(
+    device_id: int, sess: CurrentSession, db: DbSession, response: Response
+) -> None:
+    """Stop remembering a browser. Needs re-auth first: action "auth.device.revoke", target =
+    the device id. The sessions started with that browser end too (AUTH-SESSION-08)."""
+    if devices.revoke_device(db, sess, device_id):
+        response.delete_cookie(settings.session_cookie_name, path="/")
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

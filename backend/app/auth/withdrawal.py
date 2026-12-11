@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import AccountState, User, UserSession
 from app.auth.schemas import WithdrawalCheck
-from app.auth.service import consume_reauth, withdrawal_expired
+from app.auth.service import consume_reauth, end_device_trust, withdrawal_expired
 from app.core.config import settings
 from app.core.time import KST, utcnow
 from app.loans.models import LoanEventKind
@@ -184,6 +184,7 @@ def request_withdrawal(db: Session, sess: UserSession, user_id: int) -> User:
     user.account_state = AccountState.WITHDRAWAL_PENDING
     user.withdrawal_deadline = now + GRACE
     _end_sessions(db, user.id, now)
+    end_device_trust(db, user.id)
     deadline = user.withdrawal_deadline.astimezone(KST).strftime("%d %b %Y, %H:%M KST")
     queue_email(
         db,

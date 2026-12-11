@@ -31,6 +31,27 @@ class WithdrawalCheck(BaseModel):
     grace_hours: int
 
 
+class LoginStepOut(BaseModel):
+    """Answer 202 of POST /auth/login: the password was right, but this browser is not
+    remembered, so a code was emailed. Send it to POST /auth/login/verify (D7)."""
+
+    step: str = "email_code"
+
+
+class LoginVerifyIn(BaseModel):
+    code: str = Field(max_length=20)
+    remember: bool = False  # trust this browser for 90 days (SEC-POLICY-15)
+
+
+class TrustedDeviceOut(BaseModel):
+    """One remembered browser. No IP address, location or browser name (SEC-POLICY-15)."""
+
+    id: int
+    created_at: datetime
+    expires_at: datetime
+    current: bool  # the browser this request came from
+
+
 class LoginIn(BaseModel):
     email: str = Field(max_length=320)
     password: str = Field(max_length=1000)

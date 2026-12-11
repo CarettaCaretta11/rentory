@@ -45,6 +45,13 @@ def client(db: Session) -> Iterator[TestClient]:
     app.dependency_overrides.clear()
 
 
+@pytest.fixture(autouse=True)
+def one_step_login(monkeypatch):
+    """Password logins in tests finish in one step. tests/test_new_device.py turns the
+    emailed-code step (D7) back on."""
+    monkeypatch.setattr(settings, "new_device_email_check", False)
+
+
 @pytest.fixture
 def make_user(db: Session):
     counter = iter(range(1, 10_000))

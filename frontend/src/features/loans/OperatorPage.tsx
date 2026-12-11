@@ -1,9 +1,12 @@
-import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import type { components } from '../../api/schema'
 import { usePolling } from '../../api/usePolling'
 import { useActiveOrg } from '../orgs'
 import { formatKst } from '../orgs/applications'
+import ReservationImpactNotice from '../reservations/ReservationImpactNotice'
+import ReservationStatusPill from '../reservations/ReservationStatusPill'
+import '../reservations/BorrowerReservations.css'
+import './OperatorImpactActions.css'
 
 /**
  * M6: the operator task list (MAIL-EVENT-03, UI-OPERATOR-01). Polls every 30 s (INT-COMM-06);
@@ -12,7 +15,7 @@ import { formatKst } from '../orgs/applications'
 
 type Tasks = components['schemas']['OperatorTasks']
 
-const SECTIONS: [keyof Tasks, string, string][] = [
+const SECTIONS: [Exclude<keyof Tasks, 'impacts'>, string, string][] = [
   ['reviews', 'Pending reviews', 'Decide by'],
   ['pickups', "Today's pickups", 'Starts'],
   ['online_returns', 'Awaiting online confirmation', 'Sent'],
@@ -31,7 +34,8 @@ function TaskList({ providerId }: { providerId: number }) {
   if (tasks.isPending) return <p>Loading…</p>
   if (tasks.isError) return <p className="error">Couldn't load the tasks. Please refresh.</p>
 
-  return SECTIONS.map(([key, title, when]) => {
+  const impacts = tasks.data.impacts
+  const sections = SECTIONS.map(([key, title, when]) => {
     const rows = tasks.data[key]
     return (
       <section key={key} className={`card operator-task${rows.length ? '' : ' is-empty'}`}>
@@ -65,12 +69,61 @@ function TaskList({ providerId }: { providerId: number }) {
       </section>
     )
   })
+  return (
+    <>
+      <section>
+        <h2>Affected reservations ({impacts.length})</h2>
+        {impacts.length === 0 ? (
+          <p className="muted">No affected reservations.</p>
+        ) : (
+          <ul className="list">
+            {impacts.map((task) => (
+              <li key={task.reservation_id}>
+                <Link
+                  className="card operator-impact-card"
+                  to={`/operator/${providerId}/reservations/${task.reservation_id}`}
+                >
+                  <div className="operator-impact-heading">
+                    <strong>{task.reservation_number}</strong>
+                    <ReservationStatusPill status={task.status} />
+                  </div>
+                  <p>
+                    {task.item_name} · {task.quantity} {task.quantity === 1 ? 'unit' : 'units'}
+                  </p>
+                  <p className="muted">
+                    Pickup deadline{' '}
+                    <time dateTime={task.pickup_deadline}>
+                      {formatKst(task.pickup_deadline)} KST
+                    </time>
+                  </p>
+                  <ReservationImpactNotice
+                    warning={task.warning}
+                    startAt={task.start_at}
+                    endAt={task.end_at}
+                  />
+                  <span className="operator-impact-link">
+                    Review reservation <span aria-hidden="true">›</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {sections}
+    </>
+  )
 }
 
 export default function OperatorPage() {
   const { providerMemberships, isPending } = useActiveOrg()
-  const [picked, setPicked] = useState(0)
-  const providerId = picked || providerMemberships[0]?.org.id || 0
+  const [params, setParams] = useSearchParams()
+  const requested = Number(params.get('provider'))
+  const providerId =
+    (
+      providerMemberships.find((membership) => membership.org.id === requested) ??
+      providerMemberships[0]
+    )?.org.id ?? 0
 
   if (isPending) return <div>Loading…</div>
   if (providerMemberships.length === 0) {
@@ -86,13 +139,13 @@ export default function OperatorPage() {
       <header className="operator-heading">
         <h1>Operator tasks</h1>
         <Link className="text-button" to={`/operator/${providerId}/history`}>
-          History
+          All reservations
         </Link>
       </header>
       {providerMemberships.length > 1 && (
         <label>
           Provider{' '}
-          <select value={providerId} onChange={(e) => setPicked(Number(e.target.value))}>
+          <select value={providerId} onChange={(e) => setParams({ provider: e.target.value })}>
             {providerMemberships.map((m) => (
               <option key={m.org.id} value={m.org.id}>
                 {m.org.name}

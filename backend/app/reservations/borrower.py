@@ -14,6 +14,7 @@ from app.loans.state import TransactionStatus, can_transition
 from app.notifications.service import notify
 from app.orgs.models import CAN_BORROW, Membership
 from app.orgs.schemas import Counter
+from app.reservations.impact import impacts_for
 from app.reservations.models import Reservation
 from app.reservations.schemas import (
     BorrowerReservationDetail,
@@ -52,7 +53,7 @@ def _viewer_summary(reservation: Reservation) -> ViewerReservation:
     )
 
 
-def _cancellation_problem(reservation: Reservation, now: datetime) -> ReservationErrorDetail | None:
+def cancellation_problem(reservation: Reservation, now: datetime) -> ReservationErrorDetail | None:
     status = reservation.status
     if reservation.picked_up_at is not None or status in _AFTER_HANDOVER:
         return ReservationErrorDetail(
@@ -85,7 +86,7 @@ def _cancellation_problem(reservation: Reservation, now: datetime) -> Reservatio
 
 def can_cancel(reservation: Reservation, now: datetime) -> bool:
     """Preview the same eligibility checks used by the row-locked write."""
-    return _cancellation_problem(reservation, now) is None
+    return cancellation_problem(reservation, now) is None
 
 
 def _borrower_summary(reservation: Reservation, now: datetime) -> BorrowerReservationSummary:
@@ -157,6 +158,7 @@ def _borrower_detail(
 ) -> BorrowerReservationDetail:
     from app.reservations.person_in_charge import can_change  # avoid an import cycle
 
+    impact = impacts_for(db, row.provider_id, [row], now).get(row.id)
     return BorrowerReservationDetail(
         **_borrower_summary(row, now).model_dump(),
         purpose=row.purpose,
@@ -168,6 +170,7 @@ def _borrower_detail(
         approval_deadline=row.approval_deadline,
         pickup_deadline=row.pickup_deadline,
         counter_at_booking=_counter_at_booking(row),
+        impact=impact.warning if impact else None,
     )
 
 
@@ -191,7 +194,7 @@ def cancel_reservation(
         return None
     now = utcnow()
     if row.status != TransactionStatus.CANCELLED:
-        problem = _cancellation_problem(row, now)
+        problem = cancellation_problem(row, now)
         if problem is not None:
             raise CancellationConflict(problem)
         row.status = TransactionStatus.CANCELLED

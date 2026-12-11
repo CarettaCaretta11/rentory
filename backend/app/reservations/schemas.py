@@ -10,6 +10,7 @@ from app.catalog.schemas import CatalogPage
 from app.loans.state import TransactionStatus
 from app.orgs.models import Role
 from app.orgs.schemas import Counter
+from app.reservations.impact_schemas import ImpactWarning
 
 _RFC3339 = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
@@ -105,6 +106,7 @@ class BorrowerReservationSummary(ViewerReservation):
 
 
 class BorrowerReservationDetail(BorrowerReservationSummary):
+    impact: ImpactWarning | None = None
     purpose: str
     person_in_charge_id: int | None
     person_in_charge_name: str | None

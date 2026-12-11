@@ -19,6 +19,7 @@ class LoanEventKind(StrEnum):
     APPROVED = "approved"
     REJECTED = "rejected"
     CANCELLED = "cancelled"
+    ASSETS_REASSIGNED = "assets_reassigned"
     EXPIRED = "expired"  # by the M7 job, no actor
     PICKED_UP = "picked_up"
     RETURN_REQUESTED = "return_requested"

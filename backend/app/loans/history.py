@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.auth.models import User
 from app.core.time import KST, to_kst
 from app.loans import returns
-from app.loans.models import LoanEvent
+from app.loans.models import LoanEvent, LoanEventKind
 from app.loans.schemas import HistoryDetail, HistoryEvent, HistoryFilter, HistoryRow
 from app.loans.state import AssetProgress
 from app.orgs.models import Organization
@@ -141,7 +141,7 @@ def export_csv(
     return "\ufeff" + out.getvalue()  # the BOM lets Excel read Korean names as UTF-8
 
 
-def detail(db: Session, r: Reservation, base_url: str) -> HistoryDetail:
+def detail(db: Session, r: Reservation, base_url: str, *, provider_view: bool) -> HistoryDetail:
     """Every event in order, starting with the application itself (agreed with Lull on #38:
     "requested" comes from Reservation.created_at, not a loan event)."""
     applicant = db.scalar(select(User.name).where(User.id == r.applicant_id))
@@ -154,7 +154,21 @@ def detail(db: Session, r: Reservation, base_url: str) -> HistoryDetail:
     return HistoryDetail(
         events=[HistoryEvent(kind="requested", at=r.created_at, actor=applicant)]
         + [
-            HistoryEvent(kind=e.kind, at=e.created_at, actor=name, comment=e.comment)
+            HistoryEvent(
+                kind=e.kind,
+                at=e.created_at,
+                actor=name,
+                comment=(
+                    None
+                    if not provider_view
+                    and e.kind
+                    in {
+                        LoanEventKind.CANCELLED,
+                        LoanEventKind.ASSETS_REASSIGNED,
+                    }
+                    else e.comment
+                ),
+            )
             for e, name in events
         ],
         units=returns.return_view(db, r, base_url).units,

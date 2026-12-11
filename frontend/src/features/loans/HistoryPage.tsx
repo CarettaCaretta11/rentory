@@ -5,7 +5,7 @@ import { api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { orgKey, useActiveOrg } from '../orgs'
 import { formatKst } from '../orgs/applications'
-import { STATE, messageOf, thumb } from './shared'
+import { STATE, messageOf, operatorTasksPath, thumb } from './shared'
 
 /**
  * M8: history with filters (LOAN-HISTORY-01..05). /history is the active org's (client QA #6),
@@ -117,7 +117,6 @@ function Entry({
           {row.quantity} x {row.item_name} · {formatKst(row.start_at)} to {formatKst(row.end_at)}{' '}
           KST
         </summary>
-        {operatorLink && <Link to={operatorLink}>Open at the counter</Link>}
         {opened && (
           <Events
             path={`${base}/reservations/${row.id}/history`}
@@ -125,6 +124,11 @@ function Entry({
           />
         )}
       </details>
+      {operatorLink && (
+        <Link to={operatorLink} aria-label={`Open ${row.number} at the counter`}>
+          Open at the counter <span aria-hidden="true">›</span>
+        </Link>
+      )}
     </li>
   )
 }
@@ -197,7 +201,11 @@ export default function HistoryPage() {
 
   return (
     <div className="page narrow">
-      <h1>History{name && `: ${name}`}</h1>
+      {providerId > 0 && <Link to={operatorTasksPath(providerId)}>← Operator tasks</Link>}
+      <h1>
+        {providerId ? 'All reservations' : 'History'}
+        {name && `: ${name}`}
+      </h1>
       <form className="form card" onSubmit={search}>
         <label>
           Status

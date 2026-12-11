@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../../api/client'
+import TrustedBrowsers from './TrustedBrowsers'
 import { ReauthCancelled, withReauth } from './reauth'
 import { useMe, type Me } from './useMe'
 import { DeleteAccountSection } from './withdrawal'
@@ -46,6 +47,7 @@ export default function ProfilePage() {
       <ProfileForm key={me.data.id} me={me.data} />
       <EmailSettings me={me.data} />
       <PasswordForm me={me.data} />
+      <TrustedBrowsers />
       <Sessions />
       <DeleteAccountSection me={me.data} />
     </div>

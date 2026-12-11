@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../../api/client'
 import TrustedBrowsers from './TrustedBrowsers'
+import TwoFactorSection from './TwoFactorSection'
 import { ReauthCancelled, withReauth } from './reauth'
 import { useMe, type Me } from './useMe'
 
@@ -46,6 +47,7 @@ export default function ProfilePage() {
       <ProfileForm key={me.data.id} me={me.data} />
       <EmailSettings me={me.data} />
       <PasswordForm me={me.data} />
+      <TwoFactorSection me={me.data} />
       <TrustedBrowsers />
       <Sessions />
     </div>
@@ -247,7 +249,7 @@ function Sessions() {
             {!s.current && (
               <div className="actions">
                 <button onClick={() => revoke.mutate(s.id)} disabled={revoke.isPending}>
-                  Log out this device
+                  Log out that device
                 </button>
               </div>
             )}

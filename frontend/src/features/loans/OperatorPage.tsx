@@ -3,6 +3,8 @@ import type { components } from '../../api/schema'
 import { usePolling } from '../../api/usePolling'
 import { useActiveOrg } from '../orgs'
 import { formatKst } from '../orgs/applications'
+import { isTwoFactorRequired } from '../orgs/providerSettings'
+import { TwoFactorRequired } from '../orgs/TwoFactorRequired'
 import ReservationImpactNotice from '../reservations/ReservationImpactNotice'
 import ReservationStatusPill from '../reservations/ReservationStatusPill'
 import '../reservations/BorrowerReservations.css'
@@ -32,7 +34,13 @@ function TaskList({ providerId }: { providerId: number }) {
     `/providers/${providerId}/tasks`,
   )
   if (tasks.isPending) return <p>Loading…</p>
-  if (tasks.isError) return <p className="error">Couldn't load the tasks. Please refresh.</p>
+  if (tasks.isError) {
+    return isTwoFactorRequired(tasks.error) ? (
+      <TwoFactorRequired />
+    ) : (
+      <p className="error">Couldn't load the tasks. Please refresh.</p>
+    )
+  }
 
   const impacts = tasks.data.impacts
   const sections = SECTIONS.map(([key, title, when]) => {

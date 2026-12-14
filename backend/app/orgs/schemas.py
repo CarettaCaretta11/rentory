@@ -137,6 +137,16 @@ class ProviderVisibilityOut(ProviderVisibility):
     publish_blockers: list[str]
 
 
+class ProviderTwoFactor(BaseModel):
+    require: bool
+
+
+class ProviderTwoFactorOut(ProviderTwoFactor):
+    # Staff without two-factor authentication: blocked while it is required, and the ones who
+    # would be if the admin switched it on (S6).
+    staff_without_two_factor: list[str]
+
+
 # --- Provider staff (S5: ORG-ADMIN-03..05, BR-ORG-02) ---------------------------------------
 
 ProviderRole = Literal[Role.PROVIDER_ADMIN, Role.PROVIDER_OPERATOR]

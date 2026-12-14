@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
+import { ReauthCancelled } from '../auth/reauth'
 import {
   formatDay,
   settingsError,
@@ -6,7 +7,9 @@ import {
   useAddClosureDay,
   useClosureDays,
   useRemoveClosureDay,
+  useSetTwoFactorPolicy,
   useSetVisibility,
+  useTwoFactorPolicy,
   useVisibility,
 } from './providerSettings'
 
@@ -210,6 +213,92 @@ export function ClosureDaysSection(props: { providerId: number; canEdit: boolean
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Optional two-factor requirement for the provider's staff (S6). Off by default, because the
+ * client wants operators to work without an authenticator app. Only the Provider Admin sees it.
+ */
+export function TwoFactorSection({ providerId }: { providerId: number }) {
+  const policy = useTwoFactorPolicy(providerId, true)
+  const save = useSetTwoFactorPolicy(providerId)
+  const [error, setError] = useState<string | null>(null)
+  const p = policy.data
+
+  function toggle() {
+    if (!p) return
+    setError(null)
+    save.mutate(!p.require, {
+      onError: (e) => {
+        if (!(e instanceof ReauthCancelled)) {
+          setError(settingsError(e, "the two-factor requirement wasn't changed"))
+        }
+      },
+    })
+  }
+
+  return (
+    <section className="policy-section" aria-labelledby="two-factor-title">
+      <h2 id="two-factor-title">Two-factor authentication for staff</h2>
+      {policy.isPending && <p>Loading…</p>}
+      {policy.isError && (
+        <div className="policy-callout policy-callout-error" role="alert">
+          <p>Couldn't load this setting.</p>
+          <button type="button" className="policy-button" onClick={() => policy.refetch()}>
+            Try again
+          </button>
+        </div>
+      )}
+      {p && (
+        <>
+          <p>
+            {p.require ? (
+              <>
+                <strong>Required.</strong> Staff need two-factor authentication on their account to
+                use this provider.
+              </>
+            ) : (
+              <>
+                <strong>Not required.</strong> Staff can work without an authenticator app. You can
+                require it for everyone on the team.
+              </>
+            )}
+          </p>
+          {p.staff_without_two_factor.length > 0 && (
+            <div className="policy-callout policy-callout-warning">
+              <p>
+                {p.require
+                  ? 'Blocked until they turn it on in their profile: '
+                  : 'Without it now: '}
+                {p.staff_without_two_factor.join(', ')}.
+              </p>
+            </div>
+          )}
+          <div className="policy-buttons">
+            <button
+              type="button"
+              className={p.require ? 'policy-button' : 'policy-button policy-button-primary'}
+              onClick={toggle}
+              disabled={save.isPending}
+            >
+              {save.isPending ? 'Saving…' : p.require ? 'Stop requiring it' : 'Require it'}
+            </button>
+          </div>
+          {!p.require && (
+            <p className="policy-hint">
+              You need two-factor authentication on your own account first. Staff without it are
+              told and can't use this provider until they set it up.
+            </p>
+          )}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+        </>
       )}
     </section>
   )

@@ -70,7 +70,9 @@ def require_provider_role(*roles: Role) -> Callable[..., Membership]:
     """Operator/Provider Admin check for routes with a `provider_id` path parameter.
 
     Client QA (Nov 20): operators manage their inventory without an authenticator app, so TOTP
-    is NOT required here (deviation from BR-ORG-02 / SEC-POLICY-08, see docs/decisions.md).
+    is NOT required here by default (deviation from BR-ORG-02 / SEC-POLICY-08, see
+    docs/decisions.md). A Provider Admin can switch it on for the whole provider (S6): then every
+    staff member without two-factor authentication gets 403 here until they set it up.
     The self-transaction rule (BR-03) is a separate, per-transaction check in loans/.
     """
     allowed = set(roles) or set(PROVIDER_ROLES)
@@ -79,6 +81,15 @@ def require_provider_role(*roles: Role) -> Callable[..., Membership]:
         m = _membership(db, user.id, provider_id, {OrgKind.PROVIDER})
         if m.role not in allowed:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient role")
+        if db.scalar(select(Organization.require_totp).where(Organization.id == provider_id)):
+            from app.auth.totp import is_enabled  # here: app.auth imports this module's package
+
+            if not is_enabled(db, user.id):
+                raise HTTPException(
+                    status.HTTP_403_FORBIDDEN,
+                    "This provider requires two-factor authentication for its staff. "
+                    "Turn it on in your profile first.",
+                )
         return m
 
     return dep

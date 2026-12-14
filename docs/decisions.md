@@ -22,6 +22,11 @@ because of this file, the code comment says so. Open questions are listed at the
   has two operators so the demo always works.
 - **12 h absolute session cap:** kept as a safety net. If a counter shift runs longer, staff
   log in again.
+- **Two-factor for staff (S6):** TOTP stays optional for everyone, but a Provider Admin can switch on
+  "require two-factor" for their own provider (Lending policy page, off by default). Then every
+  staff member of that provider without two-factor gets 403 from the provider's routes until they
+  set it up, and can't turn it off while it is required. This keeps BR-ORG-02 / SEC-POLICY-08
+  available for providers that want it without forcing it on operators who don't.
 - **"Edit the number on their dashboard":** we read it as adjusting unit counts through
   add/retire/status actions (so availability and history stay correct), not free-typing a
   total. Confirm with the client during the next demo.

@@ -5,6 +5,7 @@ import TrustedBrowsers from './TrustedBrowsers'
 import TwoFactorSection from './TwoFactorSection'
 import { ReauthCancelled, withReauth } from './reauth'
 import { useMe, type Me } from './useMe'
+import { DeleteAccountSection } from './withdrawal'
 
 /**
  * Profile, password change and session list (D6: AUTH-USER-01/12, AUTH-SESSION-06). Owner: Dat.
@@ -50,6 +51,7 @@ export default function ProfilePage() {
       <TwoFactorSection me={me.data} />
       <TrustedBrowsers />
       <Sessions />
+      <DeleteAccountSection me={me.data} />
     </div>
   )
 }

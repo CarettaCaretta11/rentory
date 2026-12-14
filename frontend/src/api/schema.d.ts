@@ -1203,7 +1203,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update Asset Status */
+        /**
+         * Update Asset Status
+         * @description M10 (Minh): Lost needs re-auth (action `asset.lose`, target the asset id); leaving
+         *     Under repair, Lost or Retired needs `inspected`. See app/loans/lifecycle.py.
+         */
         patch: operations["update_asset_status_api_v1_providers__provider_id__assets__asset_id__status_patch"];
         trace?: never;
     };
@@ -1445,6 +1449,57 @@ export interface paths {
         get: operations["operator_tasks_api_v1_providers__provider_id__tasks_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/reservations/{reservation_id}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reservation Impact */
+        get: operations["reservation_impact_api_v1_providers__provider_id__reservations__reservation_id__impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/reservations/{reservation_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Operator Cancel */
+        post: operations["operator_cancel_api_v1_providers__provider_id__reservations__reservation_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{provider_id}/reservations/{reservation_id}/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Operator Reassign */
+        post: operations["operator_reassign_api_v1_providers__provider_id__reservations__reservation_id__reassign_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2191,6 +2246,11 @@ export interface components {
             status: components["schemas"]["AssetOperatingStatus"];
             /** Reason */
             reason: string;
+            /**
+             * Inspected
+             * @default false
+             */
+            inspected: boolean;
         };
         /** Body_inspect_api_v1_providers__provider_id__reservations__reservation_id__assets__asset_id__inspect_post */
         Body_inspect_api_v1_providers__provider_id__reservations__reservation_id__assets__asset_id__inspect_post: {
@@ -2231,7 +2291,10 @@ export interface components {
         };
         /** Body_upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post */
         Body_upload_photo_api_v1_providers__provider_id__item_types__item_type_id__photos_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** BookmarkIn */
@@ -2303,6 +2366,7 @@ export interface components {
             id: number;
             /** Can Cancel */
             can_cancel: boolean;
+            impact?: components["schemas"]["ImpactWarning"] | null;
             /** Purpose */
             purpose: string;
             /** Person In Charge Id */
@@ -2795,6 +2859,46 @@ export interface components {
             /** Overdue */
             overdue: boolean;
         };
+        /** ImpactTask */
+        ImpactTask: {
+            /** Reservation Id */
+            reservation_id: number;
+            /** Reservation Number */
+            reservation_number: string;
+            /** Item Name */
+            item_name: string;
+            /** Quantity */
+            quantity: number;
+            status: components["schemas"]["TransactionStatus"];
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /**
+             * Pickup Deadline
+             * Format: date-time
+             */
+            pickup_deadline: string;
+            warning: components["schemas"]["ImpactWarning"];
+        };
+        /** ImpactWarning */
+        ImpactWarning: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "delayed" | "non_fulfillment" | "readiness_unconfirmed";
+            /** Earliest Handover At */
+            earliest_handover_at: string | null;
+            /** Reasons */
+            reasons: ("pickup_closure" | "return_closure" | "asset_unavailable" | "overdue" | "awaiting_inspection" | "relending_buffer" | "assignment_conflict")[];
+        };
         /**
          * InspectionResult
          * @enum {string}
@@ -3121,8 +3225,21 @@ export interface components {
             /** Email Notifications */
             email_notifications: boolean;
         };
+        /** OperatorCancellationIn */
+        OperatorCancellationIn: {
+            /** Reason */
+            reason: string;
+            /**
+             * Intent
+             * @default general
+             * @enum {string}
+             */
+            intent: "general" | "impact_resolution";
+        };
         /** OperatorTasks */
         OperatorTasks: {
+            /** Impacts */
+            impacts: components["schemas"]["ImpactTask"][];
             /** Reviews */
             reviews: components["schemas"]["TaskOut"][];
             /** Pickups */
@@ -3232,6 +3349,8 @@ export interface components {
          */
         PickupView: {
             reservation: components["schemas"]["ReservationForOperator"];
+            /** Borrower Name */
+            borrower_name: string | null;
             /** Window Error */
             window_error: string | null;
             /** Units */
@@ -3268,6 +3387,11 @@ export interface components {
             /** Is Public */
             is_public: boolean;
         };
+        /** ReassignIn */
+        ReassignIn: {
+            /** Replacement Asset Ids */
+            replacement_asset_ids: number[];
+        };
         /** ReauthIn */
         ReauthIn: {
             /** Password */
@@ -3298,6 +3422,13 @@ export interface components {
         RejectReturnIn: {
             /** Reason */
             reason: string;
+        };
+        /** ReplacementOption */
+        ReplacementOption: {
+            /** Asset Id */
+            asset_id: number;
+            /** Asset Number */
+            asset_number: string;
         };
         /** RequestValidationDetail */
         RequestValidationDetail: {
@@ -3394,6 +3525,44 @@ export interface components {
             recipient_id: number | null;
             /** Picked Up At */
             picked_up_at: string | null;
+        };
+        /** ReservationImpactView */
+        ReservationImpactView: {
+            /** Reservation Id */
+            reservation_id: number;
+            /** Reservation Number */
+            reservation_number: string;
+            status: components["schemas"]["TransactionStatus"];
+            /** Quantity */
+            quantity: number;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /**
+             * Pickup Deadline
+             * Format: date-time
+             */
+            pickup_deadline: string;
+            warning: components["schemas"]["ImpactWarning"] | null;
+            /** Affected Units */
+            affected_units: components["schemas"]["ReplacementOption"][];
+            /** Replacement Count */
+            replacement_count: number;
+            /** Replacement Options */
+            replacement_options: components["schemas"]["ReplacementOption"][];
+            /** Can Reassign */
+            can_reassign: boolean;
+            /** Can Cancel */
+            can_cancel: boolean;
+            /** Can Cancel Impact */
+            can_cancel_impact: boolean;
         };
         /** ReservationOptions */
         ReservationOptions: {
@@ -7176,6 +7345,209 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OperatorTasks"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reservation_impact_api_v1_providers__provider_id__reservations__reservation_id__impact_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationImpactView"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Provider role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Reservation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_cancel_api_v1_providers__provider_id__reservations__reservation_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorCancellationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationImpactView"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Provider role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Reservation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Reservation conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationConflictResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_reassign_api_v1_providers__provider_id__reservations__reservation_id__reassign_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReassignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationImpactView"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Provider role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Reservation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationAccessErrorResponse"];
+                };
+            };
+            /** @description Reservation conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationConflictResponse"];
                 };
             };
             /** @description Validation Error */

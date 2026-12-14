@@ -1,5 +1,9 @@
 import { ApiError } from '../../api/client'
 
+export function operatorTasksPath(providerId: number) {
+  return `/operator?provider=${providerId}`
+}
+
 /** Bits shared by the borrower and operator loan pages. Owner: Minh. */
 
 export const thumb = { width: 120, height: 90, objectFit: 'cover', borderRadius: 6 } as const

@@ -40,19 +40,94 @@ from app.loans.schemas import (
 )
 from app.orgs.deps import require_org_role, require_provider_role
 from app.orgs.models import CAN_BORROW, Membership, Role
+from app.reservations import impact_actions
+from app.reservations.impact_schemas import (
+    OperatorCancellationIn,
+    ReassignIn,
+    ReservationImpactView,
+)
 from app.reservations.models import InspectionResult, Reservation
+from app.reservations.schemas import ReservationAccessErrorResponse, ReservationConflictResponse
 
 router = APIRouter(tags=["loans"])
 
 Operator = Annotated[Membership, Depends(require_provider_role())]
 Borrower = Annotated[Membership, Depends(require_org_role(*CAN_BORROW))]  # BR-RETURN-02
 _PHOTO_LINKS = TypeAdapter(list[set[int]])
+_IMPACT_ACCESS_ERRORS = {
+    401: {"model": ReservationAccessErrorResponse, "description": "Authentication required"},
+    403: {"model": ReservationAccessErrorResponse, "description": "Provider role required"},
+    404: {"model": ReservationAccessErrorResponse, "description": "Reservation not found"},
+}
+_IMPACT_WRITE_ERRORS = {
+    **_IMPACT_ACCESS_ERRORS,
+    409: {"model": ReservationConflictResponse, "description": "Reservation conflict"},
+}
 
 
 @router.get("/providers/{provider_id}/tasks")
 def operator_tasks(provider_id: int, op: Operator, db: DbSession) -> OperatorTasks:
     """The operator task list (M6). The screen polls it every 30 s (INT-COMM-06)."""
     return tasks.operator_tasks(db, provider_id, utcnow())
+
+
+@router.get(
+    "/providers/{provider_id}/reservations/{reservation_id}/impact",
+    responses=_IMPACT_ACCESS_ERRORS,
+)
+def reservation_impact(
+    provider_id: int,
+    reservation_id: int,
+    op: Operator,
+    db: DbSession,
+) -> ReservationImpactView:
+    return impact_actions.read_impact(db, provider_id, reservation_id)
+
+
+@router.post(
+    "/providers/{provider_id}/reservations/{reservation_id}/cancel",
+    responses=_IMPACT_WRITE_ERRORS,
+)
+def operator_cancel(
+    provider_id: int,
+    reservation_id: int,
+    body: OperatorCancellationIn,
+    op: Operator,
+    db: DbSession,
+) -> ReservationImpactView:
+    try:
+        result = impact_actions.cancel(db, provider_id, reservation_id, op.user_id, body)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return result
+
+
+@router.post(
+    "/providers/{provider_id}/reservations/{reservation_id}/reassign",
+    responses=_IMPACT_WRITE_ERRORS,
+)
+def operator_reassign(
+    provider_id: int,
+    reservation_id: int,
+    body: ReassignIn,
+    op: Operator,
+    db: DbSession,
+) -> ReservationImpactView:
+    try:
+        result = impact_actions.reassign(
+            db,
+            provider_id,
+            reservation_id,
+            op.user_id,
+            body.replacement_asset_ids,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return result
 
 
 @router.get("/providers/{provider_id}/reservations")
@@ -69,7 +144,7 @@ def operator_history_detail(
     provider_id: int, reservation_id: int, op: Operator, db: DbSession
 ) -> HistoryDetail:
     r = service.get_for_provider(db, provider_id, reservation_id)
-    return history.detail(db, r, _operator_url(provider_id, reservation_id))
+    return history.detail(db, r, _operator_url(provider_id, reservation_id), provider_view=True)
 
 
 @router.get("/orgs/{org_id}/history")
@@ -86,7 +161,7 @@ def borrower_history_detail(
     org_id: int, reservation_id: int, m: Borrower, db: DbSession
 ) -> HistoryDetail:
     r = returns.get_for_borrower(db, org_id, reservation_id)
-    return history.detail(db, r, _borrower_url(org_id, reservation_id))
+    return history.detail(db, r, _borrower_url(org_id, reservation_id), provider_view=False)
 
 
 # M12, LOAN-HISTORY-06: the history list as a file, same filters, `page` ignored. Operators, and

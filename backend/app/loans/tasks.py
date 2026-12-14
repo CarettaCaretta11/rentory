@@ -14,6 +14,7 @@ from app.loans.models import ExtensionRequest, ExtensionStatus, ReturnRequest, R
 from app.loans.schemas import OperatorTasks, TaskOut
 from app.loans.state import AssetProgress, TransactionStatus
 from app.orgs.models import Organization
+from app.reservations.impact import impact_tasks
 from app.reservations.models import Reservation, ReservationAsset
 
 S = TransactionStatus
@@ -71,6 +72,7 @@ def operator_tasks(db: Session, provider_id: int, now: datetime) -> OperatorTask
         .where(ExtensionRequest.status == ExtensionStatus.PENDING, Reservation.end_at > now)
     )
     return OperatorTasks(
+        impacts=impact_tasks(db, provider_id, now),
         reviews=_rows(
             db,
             base(Reservation.quantity, Reservation.approval_deadline)

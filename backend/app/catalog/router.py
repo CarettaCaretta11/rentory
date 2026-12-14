@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
-from app.auth.deps import CurrentUser
+from app.auth.deps import CurrentSession, CurrentUser
 from app.catalog import service
 from app.catalog.models import Category, Tag
 from app.catalog.photo_router import router as photo_router
@@ -333,11 +333,14 @@ def update_asset_status(
     body: AssetStatusPatch,
     _access: ProviderAccess,
     actor: CurrentUser,
+    sess: CurrentSession,
     db: DbSession,
 ) -> AssetStatusOut:
+    """M10 (Minh): Lost needs re-auth (action `asset.lose`, target the asset id); leaving
+    Under repair, Lost or Retired needs `inspected`. See app/loans/lifecycle.py."""
     try:
         return service.update_asset_status(
-            db, provider_id=provider_id, asset_id=asset_id, body=body, actor=actor
+            db, provider_id=provider_id, asset_id=asset_id, body=body, actor=actor, sess=sess
         )
     except (service.CatalogNotFound, service.AssetVersionConflict) as error:
         _raise_catalog_error(error)

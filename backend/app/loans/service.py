@@ -22,11 +22,11 @@ from app.loans.schemas import (
 )
 from app.loans.state import AssetProgress, TransactionStatus, can_transition
 from app.notifications.service import notify
-from app.orgs.models import CAN_BORROW, Membership
+from app.orgs.models import CAN_BORROW, Membership, Organization
 from app.orgs.schemas import LendingPolicy
 from app.orgs.service import get_lending_policy
 from app.reservations.models import Reservation, ReservationAsset
-from app.reservations.service import RELENDING_BUFFER, assignment_interval
+from app.reservations.service import RELENDING_BUFFER, assignment_interval, hold_asset
 
 
 def record_event(
@@ -72,6 +72,7 @@ def get_for_provider(db: Session, provider_id: int, reservation_id: int) -> Rese
         select(Reservation)
         .where(Reservation.id == reservation_id, Reservation.provider_id == provider_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if r is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
@@ -250,6 +251,9 @@ def pickup_view(db: Session, r: Reservation, now: datetime) -> PickupView:
     problems = unit_problems(db, r, set(held), now) if open_ else {}
     return PickupView(
         reservation=ReservationForOperator.model_validate(r),
+        borrower_name=db.scalar(
+            select(Organization.name).where(Organization.id == r.borrower_org_id)
+        ),
         window_error=_window_error(db, r, now),
         units=sorted(
             (UnitOut(asset_id=i, asset_number=numbers[i], problem=problems.get(i)) for i in held),
@@ -323,17 +327,8 @@ def hand_over(
             ra.asset_state = AssetProgress.ON_LOAN
         else:
             ra.released_at = now  # not handed over: free it for others (LOAN-PICKUP-05)
-    blocked_from, blocked_until = assignment_interval(r.start_at, r.end_at)
-    db.add_all(
-        ReservationAsset(
-            reservation_id=r.id,
-            asset_id=asset_id,
-            blocked_from=blocked_from,
-            blocked_until=blocked_until,
-            asset_state=AssetProgress.ON_LOAN,
-        )
-        for asset_id in swaps
-    )
+    for asset_id in sorted(swaps):
+        hold_asset(db, r, asset_id, state=AssetProgress.ON_LOAN)
     r.status = TransactionStatus.ON_LOAN
     r.picked_up_at, r.recipient_id, r.handed_over_by_id = now, recipient_id, operator_id
     record_event(db, r.id, LoanEventKind.PICKED_UP, operator_id, comment or None)

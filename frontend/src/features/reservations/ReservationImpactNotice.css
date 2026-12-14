@@ -1,0 +1,25 @@
+.reservation-impact-notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #ecd49f;
+  border-radius: 8px;
+  background: #fff9e9;
+  color: #783f0b;
+}
+
+.reservation-impact-notice[data-kind='non_fulfillment'] {
+  border-color: #edb8b8;
+  background: #fff3f3;
+  color: #8b2020;
+}
+
+.reservation-impact-notice ul {
+  margin: 4px 0 0;
+  padding-inline-start: 1.15rem;
+}
+
+.reservation-impact-notice p {
+  margin: 8px 0 0;
+}

@@ -21,6 +21,7 @@ EDITOR_DETAIL_FIELDS = EDITOR_SUMMARY_FIELDS | {
     "approval_deadline",
     "pickup_deadline",
     "counter_at_booking",
+    "impact",
 }
 
 

@@ -7,7 +7,10 @@ import { usePolling } from '../../api/usePolling'
 import { formatKst } from '../orgs/applications'
 import { BrowseIcon } from '../catalog/BrowseCatalogFields'
 import { CorrectUnit, CorrectionsList } from './Corrections'
-import { STATE, check, messageOf, thumb, toggle } from './shared'
+import OperatorImpactActions from './OperatorImpactActions'
+import ReservationStatusPill from '../reservations/ReservationStatusPill'
+import '../reservations/BorrowerReservations.css'
+import { STATE, check, messageOf, operatorTasksPath, thumb, toggle } from './shared'
 
 /**
  * M6: one reservation at the counter. Review (M2), hand over (M3), decide an extension (M9), then
@@ -110,7 +113,6 @@ function Pickup({ ctx, view }: { ctx: Ctx; view: PickupView }) {
   }
   return (
     <form className="card form" onSubmit={submit} noValidate>
-      <h2>Hand over</h2>
       {view.window_error && <p className="error">{view.window_error}</p>}
       <label>
         Who is picking up
@@ -429,20 +431,67 @@ export default function OperatorReservationPage() {
   }
   const r = pickup.data.reservation
   return (
-    <div className="page narrow">
+    <div className="page operator-reservation">
       <p>
-        <Link className="browse-back-link" to="/operator">
+        <Link className="browse-back-link" to={operatorTasksPath(providerId)}>
           <BrowseIcon name="left" /> Tasks
         </Link>
       </p>
-      <h1>{r.number}</h1>
-      <p className="muted">
-        {r.quantity} x {r.item_name_snapshot} · {formatKst(r.start_at)} to {formatKst(r.end_at)} KST
-        · {r.status.replaceAll('_', ' ')}
-      </p>
-      <p>{r.purpose}</p>
+      <div className="operator-impact-heading">
+        <h1>{r.number}</h1>
+        <ReservationStatusPill status={r.status} />
+      </div>
+      <section className="card borrower-reservation-details" aria-labelledby="operator-summary">
+        <h2 id="operator-summary">Reservation summary</h2>
+        <dl>
+          <dt>Item</dt>
+          <dd>{r.item_name_snapshot}</dd>
+          <dt>Quantity</dt>
+          <dd>
+            {r.quantity} {r.quantity === 1 ? 'unit' : 'units'}
+          </dd>
+          <dt>Borrower organization</dt>
+          <dd>{pickup.data.borrower_name ?? 'Unavailable'}</dd>
+          <dt>Scheduled pickup</dt>
+          <dd>
+            <time dateTime={r.start_at}>{formatKst(r.start_at)} KST</time>
+          </dd>
+          <dt>Scheduled return</dt>
+          <dd>
+            <time dateTime={r.end_at}>{formatKst(r.end_at)} KST</time>
+          </dd>
+          <dt>Borrowing purpose</dt>
+          <dd>{r.purpose || 'Not provided'}</dd>
+        </dl>
+      </section>
+      <OperatorImpactActions
+        key={ctx.base}
+        base={ctx.base}
+        providerId={providerId}
+        reservationId={reservationId}
+      />
       {r.status === 'pending_approval' && <Review ctx={ctx} />}
-      {r.status === 'confirmed' && <Pickup ctx={ctx} view={pickup.data} />}
+      {r.status === 'confirmed' && (
+        <details
+          className="card operator-handover"
+          open={!pickup.data.window_error?.startsWith('Pickup opens at ')}
+        >
+          <summary>
+            <strong>Pickup and handover</strong>
+            {pickup.data.window_error?.startsWith('Pickup opens at ') && (
+              <span className="muted"> · Opens {formatKst(r.start_at)} KST</span>
+            )}
+          </summary>
+          <Pickup
+            key={pickup.data.units
+              .map((unit) => unit.asset_id)
+              .sort()
+              .join(',')}
+            ctx={ctx}
+            view={pickup.data}
+          />
+        </details>
+      )}
       {['on_loan', 'partially_returned'].includes(r.status) && (
         <Extension ctx={ctx} queryKey={[...key, 'extension']} />
       )}

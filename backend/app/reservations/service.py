@@ -20,6 +20,26 @@ def assignment_interval(start: datetime, scheduled_end: datetime) -> tuple[datet
     return start, scheduled_end + RELENDING_BUFFER
 
 
+def hold_asset(
+    db: Session, reservation: Reservation, asset_id: int, *, state: AssetProgress | None = None
+) -> None:
+    """Insert or reopen a previously released, never handed-over reservation unit.
+
+    The caller owns the reservation and asset locks. Prior releases remain in loan history.
+    """
+    row = db.get(ReservationAsset, (reservation.id, asset_id), populate_existing=True)
+    if row is None:
+        row = ReservationAsset(reservation_id=reservation.id, asset_id=asset_id)
+        db.add(row)
+    elif row.released_at is None or row.asset_state is not None:
+        raise ValueError("Only a released pre-pickup hold can be reused")
+    row.blocked_from, row.blocked_until = assignment_interval(
+        reservation.start_at, reservation.end_at
+    )
+    row.released_at = None
+    row.asset_state = state
+
+
 def intervals_overlap(a: tuple[datetime, datetime], b: tuple[datetime, datetime]) -> bool:
     """Half-open overlap: [a0, a1) and [b0, b1) touch-but-don't-overlap when a1 == b0."""
     return a[0] < b[1] and b[0] < a[1]
@@ -124,9 +144,9 @@ def eligible_asset_ids_by_item_type(
         query = query.execution_options(populate_existing=True)
 
     for assignment, reservation in db.execute(query).all():
-        if _assignment_is_logically_expired(assignment, reservation, now):
+        if assignment_is_logically_expired(assignment, reservation, now):
             continue
-        if intervals_overlap(requested, _assignment_blocked_interval(assignment)):
+        if intervals_overlap(requested, assignment_blocked_interval(assignment)):
             candidates.discard(assignment.asset_id)
 
     for asset_id in candidates:
@@ -139,7 +159,7 @@ def _require_aware_interval(start: datetime, end: datetime) -> None:
         raise ValueError("start and end must be timezone-aware")
 
 
-def _assignment_is_logically_expired(
+def assignment_is_logically_expired(
     assignment: ReservationAsset, reservation: Reservation, at: datetime
 ) -> bool:
     """Whether an unreleased assignment should stop reserving inventory as of `at`."""
@@ -160,7 +180,7 @@ def _assignment_is_logically_expired(
     return False
 
 
-def _assignment_blocked_interval(assignment: ReservationAsset) -> tuple[datetime, datetime]:
+def assignment_blocked_interval(assignment: ReservationAsset) -> tuple[datetime, datetime]:
     """Use actual collection and inspection times for a normally returned asset's readiness."""
     if (
         assignment.asset_state == AssetProgress.INSPECTED_NORMAL
@@ -207,9 +227,14 @@ def _blocked_asset_ids(db: Session, *, at: datetime, asset_ids: set[int]) -> set
     return {
         asset_id
         for asset_id, state, effective_deadline in rows
-        if state == AssetProgress.AWAITING_INSPECTION
-        or (
-            state in {AssetProgress.ON_LOAN, AssetProgress.AWAITING_ONLINE_CONFIRMATION}
-            and at > effective_deadline
-        )
+        if unknown_readiness(state, effective_deadline, at)
     }
+
+
+def unknown_readiness(
+    state: AssetProgress | None, effective_deadline: datetime, at: datetime
+) -> bool:
+    return state == AssetProgress.AWAITING_INSPECTION or (
+        state in {AssetProgress.ON_LOAN, AssetProgress.AWAITING_ONLINE_CONFIRMATION}
+        and at > effective_deadline
+    )

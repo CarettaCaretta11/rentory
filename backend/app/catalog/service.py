@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
-from app.auth.models import User
+from app.auth.models import User, UserSession
 from app.catalog.models import (
     Asset,
     AssetOperatingStatus,
@@ -632,14 +632,23 @@ def update_asset(db: Session, *, provider_id: int, asset_id: int, body: AssetPat
 
 
 def update_asset_status(
-    db: Session, *, provider_id: int, asset_id: int, body: AssetStatusPatch, actor: User
+    db: Session,
+    *,
+    provider_id: int,
+    asset_id: int,
+    body: AssetStatusPatch,
+    actor: User,
+    sess: UserSession,
 ) -> AssetStatusOut:
+    from app.loans.lifecycle import check_status_change  # here: app.loans imports this module
+
     asset, progress = _versioned_asset(db, provider_id, asset_id, body.version)
     changed = asset.operating_status != body.status
+    check_status_change(db, sess, asset, body.status, body.inspected, body.reason, actor)  # M10
     set_asset_status(db, asset, body.status, body.reason, actor)
     _flush_asset_edit(db, provider_id, asset_id)
     affected = []
-    if changed and body.status != AssetOperatingStatus.NORMAL:
+    if changed:  # back to Normal too: ITEM-LIFECYCLE-02 shows the later reservations
         rows = db.execute(
             select(Reservation.id, Reservation.number)
             .join(ReservationAsset, ReservationAsset.reservation_id == Reservation.id)

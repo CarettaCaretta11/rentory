@@ -102,6 +102,29 @@ def _other_loan(db, s, asset, **state):
     db.flush()
 
 
+def test_pickup_swap_reuses_a_released_pre_pickup_hold(client, db, s):
+    reservation = s["r"]
+    (spare_id,) = _ids(s, "TENT-003")
+    start, end = assignment_interval(reservation.start_at, reservation.end_at)
+    original = ReservationAsset(
+        reservation_id=reservation.id,
+        asset_id=spare_id,
+        blocked_from=start,
+        blocked_until=end,
+        released_at=NOW - timedelta(minutes=15),
+    )
+    db.add(original)
+    db.flush()
+
+    response = client.post(
+        _url(s), json=_body(s, "TENT-001", "TENT-003", comment="Replace damaged unit")
+    )
+    assert response.status_code == 200, response.text
+    db.refresh(original)
+    assert original.released_at is None
+    assert original.asset_state == AssetProgress.ON_LOAN
+
+
 def test_pickup_check(client, s):
     view = client.get(_url(s)).json()
     assert view["window_error"] is None

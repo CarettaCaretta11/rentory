@@ -24,10 +24,10 @@ def user(client, make_user):
     return u
 
 
-def reauth(client, action, user):
-    r = client.post(
-        f"{API}/reauth", json={"password": PASSWORD, "action": action, "target": str(user.id)}
-    )
+def reauth(client, action, user, code=None):
+    """`code`: the second factor, needed once two-factor authentication is on (D4)."""
+    body = {"password": PASSWORD, "action": action, "target": str(user.id), "totp_code": code}
+    r = client.post(f"{API}/reauth", json=body)
     assert r.status_code == 204, r.text
 
 
@@ -40,6 +40,13 @@ def setup(client, user) -> dict:
 
 def code_for(secret: str, offset_seconds: int = 0) -> str:
     return pyotp.TOTP(secret).at(utcnow() + timedelta(seconds=offset_seconds))
+
+
+def fresh_code(db, secret: str) -> str:
+    """The app's current code, as if the last accepted one was more than 30 s ago."""
+    db.query(TotpAuthenticator).one().last_used_step = None
+    db.flush()
+    return code_for(secret)
 
 
 def wrong(code: str) -> str:
@@ -154,8 +161,8 @@ def test_starting_again_replaces_the_pending_secret(client, db, user):  # one pe
 
 
 def test_setup_is_refused_while_already_on(client, db, user):
-    enable(client, user)
-    reauth(client, "auth.totp.setup", user)
+    secret, _ = enable(client, user)
+    reauth(client, "auth.totp.setup", user, fresh_code(db, secret))
     assert client.post(f"{API}/totp/setup").status_code == 409
     assert status_of(client)["enabled"] is True
     assert activate(client, "123456").status_code == 400  # nothing pending
@@ -177,13 +184,13 @@ def test_ten_recovery_codes_of_eight_digits(client, db, user):  # SEC-POLICY-10
 
 
 def test_reissue_needs_reauth_and_replaces_the_set(client, db, user):  # AUTH-TOTP-10
-    _, old = enable(client, user)
+    secret, old = enable(client, user)
     r = client.post(f"{API}/totp/recovery-codes")
     assert (r.status_code, r.json()["detail"]) == (403, "reauth_required")
     old_hashes = {r.code_hash for r in db.query(RecoveryCode).all()}
 
     other = create_session(db, user)
-    reauth(client, "auth.totp.recovery", user)
+    reauth(client, "auth.totp.recovery", user, fresh_code(db, secret))
     r = client.post(f"{API}/totp/recovery-codes")
     assert r.status_code == 200
     new = r.json()["recovery_codes"]
@@ -203,11 +210,11 @@ def test_reissue_is_refused_while_off(client, user):
 
 
 def test_disable_needs_reauth_and_discards_everything(client, db, user):  # AUTH-TOTP-04
-    enable(client, user)
+    secret, _ = enable(client, user)
     r = client.delete(f"{API}/totp")
     assert (r.status_code, r.json()["detail"]) == (403, "reauth_required")
     assert status_of(client)["enabled"] is True
-    reauth(client, "auth.totp.disable", user)
+    reauth(client, "auth.totp.disable", user, fresh_code(db, secret))
     assert client.delete(f"{API}/totp").status_code == 204
     assert status_of(client) == {
         "enabled": False,
@@ -223,9 +230,9 @@ def test_disable_needs_reauth_and_discards_everything(client, db, user):  # AUTH
 
 def test_changes_are_emailed_without_secrets(client, db, user):  # AUTH-NOTICE-03
     secret, codes = enable(client, user)
-    reauth(client, "auth.totp.recovery", user)
+    reauth(client, "auth.totp.recovery", user, fresh_code(db, secret))
     new = client.post(f"{API}/totp/recovery-codes").json()["recovery_codes"]
-    reauth(client, "auth.totp.disable", user)
+    reauth(client, "auth.totp.disable", user, fresh_code(db, secret))
     client.delete(f"{API}/totp")
     mails = db.query(EmailOutbox).filter_by(to_email=user.email).order_by(EmailOutbox.id).all()
     assert [m.subject for m in mails] == [

@@ -4,13 +4,16 @@ import { ReauthCancelled, reauthBridge, type ReauthRequest } from './reauth'
 
 /**
  * The password dialog behind withReauth() (see reauth.ts). Mounted once, in main.tsx.
- * Owner: Dat.
+ * Owner: Dat. An account with two-factor authentication on is also asked for a code from
+ * its app, or a recovery code (SEC-POLICY-14).
  */
 export default function ReauthHost() {
   const dialog = useRef<HTMLDialogElement>(null)
   const current = useRef<ReauthRequest | null>(null)
   const [isOpen, setIsOpen] = useState(false)
   const [password, setPassword] = useState('')
+  const [needsCode, setNeedsCode] = useState(false)
+  const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -19,8 +22,17 @@ export default function ReauthHost() {
       current.current?.reject(new ReauthCancelled()) // only one dialog at a time
       current.current = request
       setPassword('')
+      setCode('')
       setError('')
       setIsOpen(true)
+      // Show the code field up front when two-factor authentication is on. If this request
+      // fails, the backend still asks for the code (400, field "totp_code") on submit.
+      api
+        .get<{ enabled: boolean }>('/auth/totp')
+        .then((s) => {
+          if (current.current === request) setNeedsCode(s.enabled)
+        })
+        .catch(() => {})
     }
     return () => {
       reauthBridge.open = null
@@ -41,6 +53,7 @@ export default function ReauthHost() {
     current.current = null
     setIsOpen(false)
     setPassword('')
+    setCode('')
     if (request) settle(request)
   }
 
@@ -53,12 +66,16 @@ export default function ReauthHost() {
     try {
       await api.post('/auth/reauth', {
         password,
+        totp_code: needsCode ? code.replace(/[\s-]/g, '') : undefined,
         action: request.action,
         target: request.target,
       })
       finish((r) => r.resolve())
     } catch (err) {
-      setPassword('')
+      if (fieldOf(err) === 'totp_code') {
+        setNeedsCode(true) // the password was right; only the code is asked again
+        setCode('')
+      } else setPassword('')
       setError(messageOf(err))
     } finally {
       setBusy(false)
@@ -89,6 +106,19 @@ export default function ReauthHost() {
             autoFocus
           />
         </label>
+        {needsCode && (
+          <label>
+            Code from your authenticator app, or a recovery code
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={12}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              aria-describedby={error ? 'reauth-error' : undefined}
+            />
+          </label>
+        )}
         {error && (
           <p className="error" id="reauth-error" role="alert">
             {error}
@@ -111,7 +141,16 @@ export default function ReauthHost() {
   )
 }
 
-/** 400 {field, message} for a wrong password, a plain string for 429 (too many failures). */
+/** The field a 400 {field, message} answer is about: 'password' or 'totp_code'. */
+function fieldOf(e: unknown): string {
+  if (e instanceof ApiError) {
+    const d = e.detail
+    if (d && typeof d === 'object' && 'field' in d) return String(d.field)
+  }
+  return ''
+}
+
+/** 400 {field, message} for a wrong password or code, a plain string for 429. */
 function messageOf(e: unknown): string {
   if (e instanceof ApiError) {
     const d = e.detail

@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     # CSRF (SEC-POLICY-18): state-changing requests must carry the X-Rentory-CSRF header
     csrf_enforce: bool = True
 
+    # TOTP (D3): Fernet key that encrypts authenticator secrets at rest (SEC-POLICY-16).
+    # Make one with:
+    #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    # Empty in prod = two-factor setup is switched off; dev and test fall back to a fixed key.
+    totp_enc_key: str = ""
+
     @property
     def is_dev(self) -> bool:
         return self.env in ("dev", "test")

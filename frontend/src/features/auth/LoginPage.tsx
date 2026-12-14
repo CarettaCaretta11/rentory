@@ -3,11 +3,13 @@ import { Link, useNavigate } from 'react-router'
 import { useState, type FormEvent } from 'react'
 import { api, ApiError } from '../../api/client'
 import LoginCodeStep from './LoginCodeStep'
+import LoginTotpStep from './LoginTotpStep'
 import type { Me } from './useMe'
 
 /**
- * Owner: Dat. Email + password login (D2). A browser that isn't remembered then enters a code
- * sent by email (D7, <LoginCodeStep />). The TOTP step comes with D3.
+ * Owner: Dat. Email + password login (D2). An account with two-factor authentication then
+ * enters a code from its app (D3, <LoginTotpStep />), and a browser that isn't remembered
+ * enters a code sent by email (D7, <LoginCodeStep />). Both can apply: app code first.
  * Keep the dev picker below the form, visible only in dev.
  */
 export default function LoginPage() {
@@ -15,7 +17,7 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [codeSent, setCodeSent] = useState(false)
+  const [step, setStep] = useState<'password' | 'totp' | 'email_code'>('password')
 
   function finish(me: Me) {
     qc.setQueryData(['me'], me)
@@ -23,12 +25,13 @@ export default function LoginPage() {
   }
 
   const login = useMutation({
-    // 200 = the user (logged in). 202 = {step: 'email_code'}: a code was emailed (D7).
+    // 200 = the user (logged in). 202 = {step}: 'totp' asks for the app code (D3),
+    // 'email_code' means a code was emailed (D7).
     mutationFn: () => api.post<Me | { step: string }>('/auth/login', { email, password }),
     onSuccess: (result) => {
       if ('step' in result) {
         setPassword('')
-        setCodeSent(true)
+        setStep(result.step === 'totp' ? 'totp' : 'email_code')
       } else finish(result)
     },
     onError: () => setPassword(''),
@@ -52,8 +55,14 @@ export default function LoginPage() {
     <div className="page narrow">
       <p className="brand auth-brand">Rentory</p>
       <h1>Log in</h1>
-      {codeSent ? (
-        <LoginCodeStep email={email.trim()} onDone={finish} onRestart={() => setCodeSent(false)} />
+      {step === 'totp' ? (
+        <LoginTotpStep
+          onDone={finish}
+          onEmailCode={() => setStep('email_code')}
+          onRestart={() => setStep('password')}
+        />
+      ) : step === 'email_code' ? (
+        <LoginCodeStep email={email.trim()} onDone={finish} onRestart={() => setStep('password')} />
       ) : (
         <form className="form card" onSubmit={submit} noValidate>
           {message && (

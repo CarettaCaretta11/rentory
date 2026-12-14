@@ -1,11 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../../api/client'
 import type { components } from '../../api/schema'
+import { withReauth } from '../auth/reauth'
 
-/** Data hooks for closure days and provider visibility (S4: RES-POLICY-04, BR-ORG-01). */
+/** Data hooks for closure days, provider visibility (S4: RES-POLICY-04, BR-ORG-01) and the
+ * staff two-factor requirement (S6: BR-ORG-02). */
 
 export type ClosureDayAdded = components['schemas']['ClosureDayAdded']
 export type Visibility = components['schemas']['ProviderVisibilityOut']
+
+/** GET/PUT /providers/{id}/two-factor (S6). `staff_without_two_factor`: names of the staff who
+ * have no two-factor authentication, i.e. who are blocked while it is required. */
+export type TwoFactorPolicy = { require: boolean; staff_without_two_factor: string[] }
 
 const closureKey = (providerId: number) => ['provider', providerId, 'closure-days'] as const
 const closurePath = (providerId: number) => `/providers/${providerId}/closure-days`
@@ -83,4 +89,39 @@ export function formatDay(day: string): string {
 /** Today's date in Korea as "YYYY-MM-DD". */
 export function todayKst(): string {
   return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
+}
+
+const twoFactorKey = (providerId: number) => ['provider', providerId, 'two-factor'] as const
+const twoFactorPath = (providerId: number) => `/providers/${providerId}/two-factor`
+
+/** Only the Provider Admin may read this: pass `enabled` false for anyone else. */
+export function useTwoFactorPolicy(providerId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: twoFactorKey(providerId),
+    queryFn: ({ signal }) => api.get<TwoFactorPolicy>(twoFactorPath(providerId), { signal }),
+    enabled,
+  })
+}
+
+/** Switching it needs the password again (and the app code if the admin has two-factor on). */
+export function useSetTwoFactorPolicy(providerId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (require: boolean) =>
+      withReauth('provider.require_totp', providerId, () =>
+        api.put<TwoFactorPolicy>(twoFactorPath(providerId), { require }),
+      ),
+    onSuccess: (saved) => qc.setQueryData(twoFactorKey(providerId), saved),
+    onSettled: () => qc.invalidateQueries({ queryKey: twoFactorKey(providerId) }),
+  })
+}
+
+/** The provider requires two-factor authentication for its staff and this account has none (S6). */
+export function isTwoFactorRequired(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    typeof error.detail === 'string' &&
+    error.detail.includes('requires two-factor authentication')
+  )
 }

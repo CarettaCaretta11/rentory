@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     Time,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -73,6 +74,9 @@ class Organization(Base):
     description: Mapped[str | None] = mapped_column(String(1000))
     status: Mapped[OrgStatus] = mapped_column(str_enum(OrgStatus), default=OrgStatus.ACTIVE)
     is_public: Mapped[bool] = mapped_column(default=False)  # providers only
+    # Providers only (S6, BR-ORG-02): staff need two-factor authentication on to use the provider's
+    # routes. Off by default: the client asked that operators can work without an authenticator.
+    require_totp: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # S8 termination (BR-ORG-01): when, by whom and why. Never restored (BR-ORG-02).
     terminated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

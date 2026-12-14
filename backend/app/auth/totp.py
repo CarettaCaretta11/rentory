@@ -277,10 +277,35 @@ def activate(db: Session, user: User, code: str) -> list[str]:
     return codes
 
 
+def _refuse_if_staff_must_keep_it(db: Session, user: User) -> None:
+    """S6: staff of a provider that requires two-factor authentication can't turn it off, or
+    they would lose access to that provider."""
+    from app.orgs.models import Membership, Organization, OrgKind, OrgStatus
+
+    names = db.scalars(
+        select(Organization.name)
+        .join(Membership, Membership.organization_id == Organization.id)
+        .where(
+            Membership.user_id == user.id,
+            Organization.kind == OrgKind.PROVIDER,
+            Organization.status == OrgStatus.ACTIVE,
+            Organization.require_totp.is_(True),
+        )
+        .order_by(Organization.name)
+    ).all()
+    if names:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{', '.join(names)} requires two-factor authentication for its staff, so it can't "
+            "be turned off on your account. Ask the Provider Admin first.",
+        )
+
+
 def disable(db: Session, session: UserSession) -> None:
     """Turn TOTP off and discard the recovery codes (AUTH-TOTP-04). Needs re-auth. Commits."""
     user = db.get(User, session.user_id)
     consume_reauth(db, session, REAUTH_TOTP_DISABLE, user.id)
+    _refuse_if_staff_must_keep_it(db, user)
     row = _row(db, user.id, lock=True)
     was_on = row is not None and row.activated_at is not None
     if row is not None:

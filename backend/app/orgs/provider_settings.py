@@ -1,4 +1,5 @@
-"""Provider settings: closure days and visibility (S4: RES-POLICY-04, ORG-PROVIDER-04).
+"""Provider settings: closure days and visibility (S4: RES-POLICY-04, ORG-PROVIDER-04) and the
+optional two-factor requirement for staff (S6: BR-ORG-02, SEC-POLICY-08).
 
 Only the Provider Admin changes these (the router checks the role). The counter and the lending
 policy live in app/orgs/service.py.
@@ -10,12 +11,14 @@ from fastapi import HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.auth.models import User
-from app.core.time import KST
+from app.auth import totp
+from app.auth.models import User, UserSession
+from app.auth.service import consume_reauth
+from app.core.time import KST, utcnow
 from app.loans.state import TransactionStatus
 from app.notifications.service import notify
-from app.orgs.models import Organization, OrgStatus, ProviderClosureDay
-from app.orgs.schemas import ClosureDayAdded, ProviderVisibilityOut
+from app.orgs.models import Membership, Organization, OrgStatus, ProviderClosureDay
+from app.orgs.schemas import ClosureDayAdded, ProviderTwoFactorOut, ProviderVisibilityOut
 from app.orgs.service import get_counter
 from app.reservations.models import Reservation
 
@@ -125,3 +128,66 @@ def set_provider_visibility(
     org.is_public = is_public
     db.flush()
     return ProviderVisibilityOut(is_public=org.is_public, publish_blockers=blockers)
+
+
+# --- Two-factor requirement for staff (S6) -----------------------------------------------------
+
+REAUTH_REQUIRE_TOTP = "provider.require_totp"  # target: the provider id
+
+
+def _staff_without_two_factor(db: Session, provider_id: int) -> list[User]:
+    staff = db.scalars(
+        select(User)
+        .join(Membership, Membership.user_id == User.id)
+        .where(Membership.organization_id == provider_id)
+        .order_by(User.name, User.id)
+    ).all()
+    return [u for u in staff if not totp.is_enabled(db, u.id)]
+
+
+def provider_two_factor(db: Session, provider_id: int) -> ProviderTwoFactorOut:
+    org = db.get(Organization, provider_id)
+    return ProviderTwoFactorOut(
+        require=org.require_totp,
+        staff_without_two_factor=[u.name for u in _staff_without_two_factor(db, provider_id)],
+    )
+
+
+def set_provider_two_factor(
+    db: Session, sess: UserSession, provider_id: int, require: bool
+) -> ProviderTwoFactorOut:
+    """Turn the staff two-factor requirement on or off (BR-ORG-02, SEC-POLICY-08). Needs re-auth.
+    Switching it on needs the admin's own two-factor authentication to be on, or they would lock
+    themselves out. Staff without it are told; they can use the provider again once they set it
+    up. Does not commit.
+    """
+    org = _lock_provider(db, provider_id)
+    consume_reauth(db, sess, REAUTH_REQUIRE_TOTP, provider_id)
+    if require and not totp.is_enabled(db, sess.user_id):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Turn on two-factor authentication for your own account first (Profile), "
+            "or you would lock yourself out.",
+        )
+    changed = org.require_totp != require
+    org.require_totp = require
+    db.flush()
+    without = _staff_without_two_factor(db, provider_id)
+    if changed and require:
+        for u in without:
+            notify(
+                db,
+                user_id=u.id,
+                event_type="provider.two_factor_required",
+                event_key=f"provider:{provider_id}:two-factor:{int(utcnow().timestamp())}",
+                title=(
+                    f"{org.name} now requires two-factor authentication for its staff. Turn it "
+                    "on in your profile to keep working there."
+                ),
+                link="/profile",
+                essential=True,
+            )
+    db.flush()
+    return ProviderTwoFactorOut(
+        require=org.require_totp, staff_without_two_factor=[u.name for u in without]
+    )

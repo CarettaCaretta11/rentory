@@ -40,8 +40,10 @@ from app.orgs.ownership import (
 )
 from app.orgs.provider_settings import (
     add_closure_day,
+    provider_two_factor,
     provider_visibility,
     remove_closure_day,
+    set_provider_two_factor,
     set_provider_visibility,
 )
 from app.orgs.schemas import (
@@ -68,6 +70,8 @@ from app.orgs.schemas import (
     OwnershipOffer,
     OwnershipOfferForMe,
     OwnershipTransferOut,
+    ProviderTwoFactor,
+    ProviderTwoFactorOut,
     ProviderVisibility,
     ProviderVisibilityOut,
     RejectApplicationIn,
@@ -407,6 +411,32 @@ def update_visibility(
     """Publishing needs an active provider with a counter (409 otherwise). Unpublishing only
     blocks new browsing and reservations (BR-ORG-01)."""
     saved = set_provider_visibility(db, provider_id, data.is_public)
+    db.commit()
+    return saved
+
+
+# Two-factor requirement for staff (S6). Only the Provider Admin sees and changes it; changing it
+# needs re-auth: action provider.require_totp with target "<provider id>".
+@provider_router.get(
+    "/{provider_id}/two-factor",
+    response_model=ProviderTwoFactorOut,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+)
+def two_factor_policy(provider_id: int, db: DbSession) -> ProviderTwoFactorOut:
+    return provider_two_factor(db, provider_id)
+
+
+@provider_router.put(
+    "/{provider_id}/two-factor",
+    response_model=ProviderTwoFactorOut,
+    dependencies=[Depends(require_provider_role(Role.PROVIDER_ADMIN))],
+)
+def update_two_factor_policy(
+    provider_id: int, data: ProviderTwoFactor, sess: CurrentSession, db: DbSession
+) -> ProviderTwoFactorOut:
+    """409 if switching it on while the admin's own two-factor authentication is off. Staff
+    without it are notified and can't use the provider until they set it up."""
+    saved = set_provider_two_factor(db, sess, provider_id, data.require)
     db.commit()
     return saved
 

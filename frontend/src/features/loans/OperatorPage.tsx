@@ -127,14 +127,12 @@ export default function OperatorPage() {
   const { providerMemberships, isPending } = useActiveOrg()
   const [params, setParams] = useSearchParams()
   const requested = Number(params.get('provider'))
-  const providerId =
-    (
-      providerMemberships.find((membership) => membership.org.id === requested) ??
-      providerMemberships[0]
-    )?.org.id ?? 0
+  const provider =
+    providerMemberships.find((membership) => membership.org.id === requested) ??
+    providerMemberships[0]
 
   if (isPending) return <div>Loading…</div>
-  if (providerMemberships.length === 0) {
+  if (!provider) {
     return (
       <div>
         <h1>Operator tasks</h1>
@@ -142,10 +140,14 @@ export default function OperatorPage() {
       </div>
     )
   }
+  const providerId = provider.org.id
   return (
     <div className="operator-page">
       <header className="operator-heading">
-        <h1>Operator tasks</h1>
+        <div>
+          <h1>Operator tasks</h1>
+          <p className="operator-provider-name muted">{provider.org.name}</p>
+        </div>
         <Link className="text-button" to={`/operator/${providerId}/history`}>
           All reservations
         </Link>

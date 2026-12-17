@@ -4,6 +4,10 @@
   margin-block: 16px;
 }
 
+.operator-provider-name {
+  margin: 4px 0 0;
+}
+
 .operator-reservation {
   display: grid;
   gap: 16px;

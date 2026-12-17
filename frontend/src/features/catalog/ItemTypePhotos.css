@@ -279,3 +279,9 @@
     gap: 10px;
   }
 }
+
+@media (max-width: 479px) {
+  .catalog-page .catalog-item-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

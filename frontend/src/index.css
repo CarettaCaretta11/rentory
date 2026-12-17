@@ -513,6 +513,15 @@ a.pill:hover {
   display: grid;
   gap: 4px;
 }
+.form .remember-browser-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.remember-browser-choice input {
+  flex: none;
+  margin: 0;
+}
 .form input,
 .form select,
 .form textarea {

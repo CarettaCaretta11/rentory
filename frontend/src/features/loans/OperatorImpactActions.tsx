@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError } from '../../api/client'
 import type { components } from '../../api/schema'
 import { usePolling } from '../../api/usePolling'
@@ -24,10 +24,12 @@ export default function OperatorImpactActions({
   base,
   providerId,
   reservationId,
+  children,
 }: {
   base: string
   providerId: number
   reservationId: number
+  children?: ReactNode
 }) {
   const query = useQueryClient()
   const key = ['provider', providerId, 'reservation', reservationId, 'impact']
@@ -76,7 +78,12 @@ export default function OperatorImpactActions({
 
   const view = impact.data
   if (!view) {
-    return impact.isError ? <p className="error">Could not load reservation actions.</p> : null
+    return (
+      <>
+        {impact.isError && <p className="error">Could not load reservation actions.</p>}
+        {children}
+      </>
+    )
   }
 
   const replacementIds = new Set(view.replacement_options.map((option) => option.asset_id))
@@ -117,6 +124,7 @@ export default function OperatorImpactActions({
           </div>
         </div>
       )}
+      {children}
       {view.can_cancel && !view.can_cancel_impact && (
         <section className="card">
           <h2>General reservation actions</h2>

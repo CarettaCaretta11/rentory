@@ -17,9 +17,13 @@ export function ActiveOrgSelector() {
   const { activeOrg, borrowerOrgs, switchOrg, isPending } = useActiveOrg()
   if (isPending || !activeOrg) return <span className="pill">Acting as: …</span>
 
+  const activeName = activeOrg.org.kind === 'personal' ? 'Myself (personal)' : activeOrg.org.name
   return (
-    <label className="pill">
+    <label className="pill context-acting-as">
       Acting as{' '}
+      <strong className="context-active-name" aria-hidden="true">
+        {activeName} ({roleLabel(activeOrg.role)})
+      </strong>
       <select
         className="pill-select"
         value={activeOrg.org.id}

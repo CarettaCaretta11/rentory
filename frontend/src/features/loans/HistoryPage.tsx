@@ -5,7 +5,9 @@ import { api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { orgKey, useActiveOrg } from '../orgs'
 import { formatKst } from '../orgs/applications'
+import ReservationStatusPill from '../reservations/ReservationStatusPill'
 import { STATE, messageOf, operatorTasksPath, thumb } from './shared'
+import './HistoryPage.css'
 
 /**
  * M8: history with filters (LOAN-HISTORY-01..05). /history is the active org's (client QA #6),
@@ -109,15 +111,43 @@ function Entry({
 }) {
   const [opened, setOpened] = useState(false) // load the events only once someone looks
   return (
-    <li>
-      <details className="card" onToggle={(e) => setOpened(opened || e.currentTarget.open)}>
-        <summary>
-          <strong>{row.number}</strong> · {row.org} · {words(row.status)}
-          {row.overdue && <span className="error"> · overdue</span>}
-          <br />
-          {row.quantity} x {row.item_name} · {formatKst(row.start_at)} to {formatKst(row.end_at)}{' '}
-          KST
-        </summary>
+    <li className={operatorLink ? 'card operator-history-card' : undefined}>
+      <details
+        className={operatorLink ? undefined : 'card'}
+        onToggle={(e) => setOpened(opened || e.currentTarget.open)}
+      >
+        {operatorLink ? (
+          <summary className="operator-history-summary">
+            <span className="operator-history-identity">
+              <strong>{row.number}</strong>
+              <ReservationStatusPill status={row.status} />
+              {row.overdue && (
+                <span className="error">
+                  {row.status === 'returned'
+                    ? 'Returned late'
+                    : row.status === 'closed_including_loss'
+                      ? 'Late collection'
+                      : 'Overdue'}
+                </span>
+              )}
+            </span>
+            <span>{row.org}</span>
+            <span>
+              {row.quantity} x {row.item_name}
+            </span>
+            <span className="muted">
+              {formatKst(row.start_at)} to {formatKst(row.end_at)} KST
+            </span>
+          </summary>
+        ) : (
+          <summary>
+            <strong>{row.number}</strong> · {row.org} · {words(row.status)}
+            {row.overdue && <span className="error"> · overdue</span>}
+            <br />
+            {row.quantity} x {row.item_name} · {formatKst(row.start_at)} to {formatKst(row.end_at)}{' '}
+            KST
+          </summary>
+        )}
         {opened && (
           <Events
             path={`${base}/reservations/${row.id}/history`}
@@ -126,7 +156,11 @@ function Entry({
         )}
       </details>
       {operatorLink && (
-        <Link to={operatorLink} aria-label={`Open ${row.number} at the counter`}>
+        <Link
+          className="operator-history-counter-link"
+          to={operatorLink}
+          aria-label={`Open ${row.number} at the counter`}
+        >
           Open at the counter <span aria-hidden="true">›</span>
         </Link>
       )}
@@ -201,12 +235,16 @@ export default function HistoryPage() {
   })
 
   return (
-    <div className="page narrow">
+    <div className={providerId ? 'page operator-history' : 'page narrow'}>
       {providerId > 0 && <Link to={operatorTasksPath(providerId)}>← Operator tasks</Link>}
-      <h1>
-        {providerId ? 'All reservations' : 'History'}
-        {name && `: ${name}`}
-      </h1>
+      {providerId ? (
+        <header className="operator-history-heading">
+          <h1>All reservations</h1>
+          {name && <p className="muted">{name}</p>}
+        </header>
+      ) : (
+        <h1>History{name && `: ${name}`}</h1>
+      )}
       <form className="form card" onSubmit={search}>
         <label>
           Status
@@ -219,14 +257,16 @@ export default function HistoryPage() {
             ))}
           </select>
         </label>
-        <label>
-          From
-          <input type="date" {...field('start')} />
-        </label>
-        <label>
-          To
-          <input type="date" {...field('end')} />
-        </label>
+        <div className={providerId ? 'operator-history-dates' : 'borrower-history-dates'}>
+          <label>
+            From
+            <input type="date" {...field('start')} />
+          </label>
+          <label>
+            To
+            <input type="date" {...field('end')} />
+          </label>
+        </div>
         <label>
           Item
           <input maxLength={100} {...field('item')} />

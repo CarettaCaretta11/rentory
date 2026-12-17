@@ -2,6 +2,78 @@
   margin-top: 16px;
 }
 
+.reservation-step-heading {
+  margin: 0;
+  scroll-margin-block-start: 16px;
+}
+
+.reservation-step {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.reservation-review-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+}
+
+/* Keep the item and period picker mounted while the review takes the full grid. */
+.browse-item-layout:has(.reservation-request[data-review]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.browse-item-layout:has(.reservation-request[data-review]) > .browse-item-main,
+.browse-item-side:has(.reservation-request[data-review]) > .browse-period {
+  display: none;
+}
+
+.reservation-review-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.reservation-review-item img {
+  width: 80px;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.reservation-review-item p {
+  margin: 2px 0 0;
+}
+
+.reservation-review-details {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+.reservation-review-actions {
+  justify-content: flex-end;
+}
+
+@media (min-width: 1100px) {
+  .reservation-review-details {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .browse-item-side .reservation-review-details .reservation-summary {
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    row-gap: 8px;
+  }
+
+  .browse-item-side .reservation-review-details .reservation-summary dd + dt {
+    margin-top: 0;
+  }
+}
+
 .reservation-period {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
@@ -55,11 +127,6 @@
   margin-top: 0;
 }
 
-.reservation-receipt .badge {
-  display: inline-block;
-  margin-left: 0;
-}
-
 .reservation-receipt-footer {
   justify-content: flex-end;
   padding-top: 16px;
@@ -89,7 +156,8 @@
   padding: 12px;
 }
 
-.reservation-policy h4 {
+.reservation-policy :is(h2, h4) {
+  font-size: 1rem;
   margin-top: 0;
 }
 

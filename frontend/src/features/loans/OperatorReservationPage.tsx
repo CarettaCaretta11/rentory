@@ -469,8 +469,9 @@ export default function OperatorReservationPage() {
         base={ctx.base}
         providerId={providerId}
         reservationId={reservationId}
-      />
-      {r.status === 'pending_approval' && <Review ctx={ctx} />}
+      >
+        {r.status === 'pending_approval' && <Review ctx={ctx} />}
+      </OperatorImpactActions>
       {r.status === 'confirmed' && (
         <details
           className="card operator-handover"

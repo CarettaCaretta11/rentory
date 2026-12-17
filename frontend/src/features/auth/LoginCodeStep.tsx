@@ -80,13 +80,13 @@ export default function LoginCodeStep({
               autoFocus
             />
           </div>
-          <label>
+          <label className="remember-browser-choice">
             <input
               type="checkbox"
               checked={remember}
               onChange={(e) => setRemember(e.target.checked)}
-            />{' '}
-            Remember this browser for 90 days
+            />
+            <span>Remember this browser for 90 days</span>
           </label>
           <p className="muted">
             A remembered browser skips this code, never your password. Don&apos;t tick it on a

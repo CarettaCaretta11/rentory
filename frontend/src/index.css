@@ -213,6 +213,9 @@ input[type='file'] {
   gap: 8px;
   min-width: 0;
 }
+.context-active-name {
+  display: none;
+}
 .bell {
   position: relative;
   display: grid;
@@ -512,6 +515,15 @@ a.pill:hover {
 .form label {
   display: grid;
   gap: 4px;
+}
+.form .remember-browser-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.remember-browser-choice input {
+  flex: none;
+  margin: 0;
 }
 .form input,
 .form select,
@@ -1674,8 +1686,11 @@ a.pill:hover {
   border-radius: 8px;
   background: #fff;
 }
-.policy-section > legend {
-  padding: 0 6px;
+.policy-group + .policy-group {
+  margin-top: 10px;
+}
+.policy-page .policy-group-title {
+  margin: 0 0 10px;
   font-weight: 600;
 }
 .policy-fields {
@@ -2244,14 +2259,39 @@ a:is(.primary-button, .text-button) {
   margin-top: 0;
 }
 @media (max-width: 767px) {
-  /* Both header selectors on one line; the row scrolls sideways if they don't fit. */
-  .context {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
   .context > * {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .context-acting-as {
+    position: relative;
+    align-items: baseline;
+  }
+  .context-active-name {
+    display: inline;
+    min-width: 0;
+  }
+  .context-acting-as::after {
+    content: '';
     flex: none;
+    align-self: center;
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  .context-acting-as .pill-select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+  .context-acting-as:has(.pill-select:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .page h1 {
     font-size: 1.75rem;

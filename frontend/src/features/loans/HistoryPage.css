@@ -1,0 +1,86 @@
+.page.operator-history {
+  max-width: 760px;
+}
+
+.operator-history-heading {
+  margin-block: 16px;
+}
+
+.operator-history-heading h1 {
+  margin: 0;
+}
+
+.operator-history-heading p {
+  margin: 4px 0 0;
+}
+
+.borrower-history-dates {
+  display: contents;
+}
+
+.operator-history-dates {
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 560px) {
+  .operator-history-dates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.operator-history .list {
+  gap: 12px;
+}
+
+.operator-history-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.operator-history-summary {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding-inline-start: 20px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.operator-history-summary::-webkit-details-marker {
+  display: none;
+}
+
+.operator-history-summary::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 9px;
+  inset-inline-start: 3px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.operator-history-card details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.operator-history-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.operator-history-summary .muted,
+.operator-history-identity .error {
+  font-size: 0.875rem;
+}
+
+.operator-history-card .operator-history-counter-link {
+  justify-self: end;
+}

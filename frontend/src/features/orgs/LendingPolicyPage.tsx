@@ -373,71 +373,87 @@ function PolicyEditor({
         />
       )}
 
-      <fieldset className="policy-section">
-        <legend>Reservation period</legend>
-        <div className="policy-fields">
-          {hoursInput('max_period_minutes')}
-          {hoursInput('min_lead_minutes')}
-          {hoursInput('advance_limit_minutes')}
-        </div>
-      </fieldset>
-
-      <fieldset className="policy-section">
-        <legend>Quantity and count limits</legend>
-        <div className="policy-fields">
-          {countInput('max_quantity_per_reservation')}
-          {countInput('max_active_reservations_per_org')}
-        </div>
-      </fieldset>
-
-      <fieldset className="policy-section">
-        <legend>Operating days and hours</legend>
-        <fieldset
-          className="policy-weekdays"
-          id={fieldId('operating_weekdays')}
-          tabIndex={-1}
-          aria-describedby={`${fieldId('operating_weekdays')}-hint${weekdayError ? ` ${fieldId('operating_weekdays')}-error` : ''}`}
-        >
-          <legend>{FIELD_LABEL.operating_weekdays}</legend>
-          <div className="policy-weekday-list">
-            {WEEKDAYS.map((label, day) => (
-              <label key={day} className="policy-weekday">
-                <input
-                  type="checkbox"
-                  checked={form.operating_weekdays.includes(day)}
-                  aria-invalid={weekdayError ? true : undefined}
-                  onChange={(e) => {
-                    touch('operating_weekdays')
-                    update(
-                      'operating_weekdays',
-                      e.target.checked
-                        ? [...form.operating_weekdays, day].sort((a, b) => a - b)
-                        : form.operating_weekdays.filter((d) => d !== day),
-                    )
-                  }}
-                />
-                <abbr title={WEEKDAY_NAMES[day]}>{label}</abbr>
-              </label>
-            ))}
+      <section className="policy-group" role="group" aria-labelledby="policy-period-title">
+        <h2 className="policy-group-title" id="policy-period-title">
+          Reservation period
+        </h2>
+        <div className="policy-section">
+          <div className="policy-fields">
+            {hoursInput('max_period_minutes')}
+            {hoursInput('min_lead_minutes')}
+            {hoursInput('advance_limit_minutes')}
           </div>
-          <p className="policy-hint" id={`${fieldId('operating_weekdays')}-hint`}>
-            {HINT.operating_weekdays}
-          </p>
-          <FieldError field="operating_weekdays" error={weekdayError} />
-        </fieldset>
-        <div className="policy-fields">
-          {timeSelect('opening_time')}
-          {timeSelect('closing_time')}
         </div>
-      </fieldset>
+      </section>
 
-      <fieldset className="policy-section">
-        <legend>Extension</legend>
-        <div className="policy-fields">
-          {hoursInput('extension_minutes')}
-          {hoursInput('extension_total_minutes')}
+      <section className="policy-group" role="group" aria-labelledby="policy-quantity-title">
+        <h2 className="policy-group-title" id="policy-quantity-title">
+          Quantity and count limits
+        </h2>
+        <div className="policy-section">
+          <div className="policy-fields">
+            {countInput('max_quantity_per_reservation')}
+            {countInput('max_active_reservations_per_org')}
+          </div>
         </div>
-      </fieldset>
+      </section>
+
+      <section className="policy-group" role="group" aria-labelledby="policy-operating-title">
+        <h2 className="policy-group-title" id="policy-operating-title">
+          Operating days and hours
+        </h2>
+        <div className="policy-section">
+          <fieldset
+            className="policy-weekdays"
+            id={fieldId('operating_weekdays')}
+            tabIndex={-1}
+            aria-describedby={`${fieldId('operating_weekdays')}-hint${weekdayError ? ` ${fieldId('operating_weekdays')}-error` : ''}`}
+          >
+            <legend>{FIELD_LABEL.operating_weekdays}</legend>
+            <div className="policy-weekday-list">
+              {WEEKDAYS.map((label, day) => (
+                <label key={day} className="policy-weekday">
+                  <input
+                    type="checkbox"
+                    checked={form.operating_weekdays.includes(day)}
+                    aria-invalid={weekdayError ? true : undefined}
+                    onChange={(e) => {
+                      touch('operating_weekdays')
+                      update(
+                        'operating_weekdays',
+                        e.target.checked
+                          ? [...form.operating_weekdays, day].sort((a, b) => a - b)
+                          : form.operating_weekdays.filter((d) => d !== day),
+                      )
+                    }}
+                  />
+                  <abbr title={WEEKDAY_NAMES[day]}>{label}</abbr>
+                </label>
+              ))}
+            </div>
+            <p className="policy-hint" id={`${fieldId('operating_weekdays')}-hint`}>
+              {HINT.operating_weekdays}
+            </p>
+            <FieldError field="operating_weekdays" error={weekdayError} />
+          </fieldset>
+          <div className="policy-fields">
+            {timeSelect('opening_time')}
+            {timeSelect('closing_time')}
+          </div>
+        </div>
+      </section>
+
+      <section className="policy-group" role="group" aria-labelledby="policy-extension-title">
+        <h2 className="policy-group-title" id="policy-extension-title">
+          Extension
+        </h2>
+        <div className="policy-section">
+          <div className="policy-fields">
+            {hoursInput('extension_minutes')}
+            {hoursInput('extension_total_minutes')}
+          </div>
+        </div>
+      </section>
 
       <div className="policy-actions">
         <div className="policy-actions-text">

@@ -1686,8 +1686,11 @@ a.pill:hover {
   border-radius: 8px;
   background: #fff;
 }
-.policy-section > legend {
-  padding: 0 6px;
+.policy-group + .policy-group {
+  margin-top: 10px;
+}
+.policy-page .policy-group-title {
+  margin: 0 0 10px;
   font-weight: 600;
 }
 .policy-fields {

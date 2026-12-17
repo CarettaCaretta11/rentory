@@ -1,5 +1,6 @@
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { ApiError, api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { PeriodBoundary } from '../catalog/BrowsePeriodPicker'
@@ -9,7 +10,9 @@ import {
   toKstDraft,
   type DateTimeDraft,
 } from '../catalog/browsePeriodTime'
+import { CatalogPhotoImage } from '../catalog/CatalogPhoto'
 import { orgKey } from '../orgs'
+import ReservationStatusPill from './ReservationStatusPill'
 import './ReservationRequest.css'
 
 type Item = components['schemas']['BrowseItemDetail']
@@ -150,10 +153,16 @@ function apiMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
-function PolicySummary({ policy }: { policy: Options['policy'] }) {
+function PolicySummary({
+  policy,
+  heading: Heading = 'h4',
+}: {
+  policy: Options['policy']
+  heading?: 'h2' | 'h4'
+}) {
   return (
     <div className="reservation-policy">
-      <h4>Applied lending policy</h4>
+      <Heading>Applied lending policy</Heading>
       <dl className="reservation-summary">
         <dt>Operating hours</dt>
         <dd>
@@ -177,11 +186,21 @@ function PolicySummary({ policy }: { policy: Options['policy'] }) {
   )
 }
 
+function focusReservationStep(heading: HTMLHeadingElement | null) {
+  heading?.focus({ preventScroll: true })
+  heading?.scrollIntoView({ block: 'start', behavior: 'instant' })
+}
+
 function ReservationReceipt({ receipt, onClose }: { receipt: Receipt; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const id = useId()
-  useEffect(() => {
-    if (dialog.current && !dialog.current.open) dialog.current.showModal()
+  useLayoutEffect(() => {
+    const modal = dialog.current
+    if (!modal || modal.open) return
+    modal.showModal()
+    modal.scrollTop = 0
+    heading.current?.focus({ preventScroll: true })
   }, [])
 
   return (
@@ -193,7 +212,9 @@ function ReservationReceipt({ receipt, onClose }: { receipt: Receipt; onClose: (
       onClose={onClose}
     >
       <header className="reservation-receipt-header">
-        <h2 id={id}>Reservation submitted</h2>
+        <h2 id={id} ref={heading} tabIndex={-1}>
+          Reservation submitted
+        </h2>
         <p id={`${id}-description`} className="muted">
           The provider will review your request.
         </p>
@@ -203,7 +224,7 @@ function ReservationReceipt({ receipt, onClose }: { receipt: Receipt; onClose: (
         <dd>{receipt.number}</dd>
         <dt>Initial status</dt>
         <dd>
-          <span className="badge">Pending approval</span>
+          <ReservationStatusPill status="pending_approval" />
         </dd>
         <dt>Approval deadline</dt>
         <dd>{dateTime(receipt.approval_deadline)}</dd>
@@ -211,9 +232,12 @@ function ReservationReceipt({ receipt, onClose }: { receipt: Receipt; onClose: (
         <dd>{dateTime(receipt.pickup_deadline)}</dd>
       </dl>
       <footer className="browse-filter-actions reservation-receipt-footer">
-        <button className="primary-button" type="button" onClick={() => dialog.current?.close()}>
-          Done
+        <button className="text-button" type="button" onClick={() => dialog.current?.close()}>
+          Continue browsing
         </button>
+        <Link className="primary-button" to={`/reservations/${receipt.id}`}>
+          View reservation
+        </Link>
       </footer>
     </dialog>
   )
@@ -352,12 +376,12 @@ export default function ReservationRequest({
     (item.lending_target === 'organizations_only' && borrower.kind === 'group')
   const showDraft = opened && Boolean(preview) && !confirmation && !receipt && lendingAllowed
 
-  useEffect(() => {
-    if (confirmation && !receipt) confirmationHeading.current?.focus()
+  useLayoutEffect(() => {
+    if (confirmation && !receipt) focusReservationStep(confirmationHeading.current)
   }, [confirmation, receipt])
 
-  useEffect(() => {
-    if (showDraft) draftHeading.current?.focus()
+  useLayoutEffect(() => {
+    if (showDraft) focusReservationStep(draftHeading.current)
     if (!opened && restoreFocus.current) {
       startButton.current?.focus()
       restoreFocus.current = false
@@ -443,46 +467,66 @@ export default function ReservationRequest({
   }
 
   return (
-    <section className="card browse-detail-section reservation-request" aria-labelledby={formId}>
-      <h2 id={formId}>Request a reservation</h2>
+    <section
+      className="card browse-detail-section reservation-request"
+      aria-labelledby={formId}
+      data-review={confirmation ? '' : undefined}
+    >
+      {(!confirmation || receipt) && <h2 id={formId}>Request a reservation</h2>}
       {receipt ? (
         <ReservationReceipt receipt={receipt} onClose={dismissReceipt} />
       ) : confirmation ? (
         <form className="form" onSubmit={submit}>
-          <h3 ref={confirmationHeading} tabIndex={-1}>
-            Confirm reservation
-          </h3>
-          <dl className="reservation-summary">
-            <dt>Provider</dt>
-            <dd>{confirmation.options.provider.name}</dd>
-            <dt>Borrowing as</dt>
-            <dd>
-              {borrower.name} ({borrower.kind === 'personal' ? 'individual' : 'organization'})
-            </dd>
-            <dt>Item</dt>
-            <dd>{confirmation.options.item.name}</dd>
-            <dt>Quantity</dt>
-            <dd>{confirmation.submission.body.quantity}</dd>
-            <dt>Pickup</dt>
-            <dd>{dateTime(confirmation.submission.body.start_at)}</dd>
-            <dt>Return</dt>
-            <dd>{dateTime(confirmation.submission.body.end_at)}</dd>
-            <dt>Counter</dt>
-            <dd>
-              {confirmation.options.counter.place_name} ·{' '}
-              {confirmation.options.counter.location_guidance}
-            </dd>
-            <dt>Purpose</dt>
-            <dd>{confirmation.submission.body.purpose}</dd>
-          </dl>
-          <PolicySummary policy={confirmation.options.policy} />
+          <h1
+            id={formId}
+            ref={confirmationHeading}
+            tabIndex={-1}
+            className="reservation-step-heading"
+            aria-describedby={`${formId}-review-note`}
+          >
+            Review your reservation
+          </h1>
+          <p className="muted reservation-step">Step 2 of 2: Review</p>
+          <p className="reservation-review-note" id={`${formId}-review-note`}>
+            Your reservation has not been submitted yet. Please review your details and submit your
+            reservation below.
+          </p>
+          <div className="reservation-review-item">
+            <CatalogPhotoImage url={item.representative_thumbnail_url} alt="" eager />
+            <div>
+              <strong>{confirmation.options.item.name}</strong>
+              <p className="muted">{confirmation.options.provider.name}</p>
+            </div>
+          </div>
+          <div className="reservation-review-details">
+            <dl className="reservation-summary">
+              <dt>Borrowing as</dt>
+              <dd>
+                {borrower.name} ({borrower.kind === 'personal' ? 'individual' : 'organization'})
+              </dd>
+              <dt>Quantity</dt>
+              <dd>{confirmation.submission.body.quantity}</dd>
+              <dt>Pickup</dt>
+              <dd>{dateTime(confirmation.submission.body.start_at)}</dd>
+              <dt>Return</dt>
+              <dd>{dateTime(confirmation.submission.body.end_at)}</dd>
+              <dt>Counter</dt>
+              <dd>
+                {confirmation.options.counter.place_name} ·{' '}
+                {confirmation.options.counter.location_guidance}
+              </dd>
+              <dt>Purpose</dt>
+              <dd>{confirmation.submission.body.purpose}</dd>
+            </dl>
+            <PolicySummary policy={confirmation.options.policy} heading="h2" />
+          </div>
           <p className="muted">Policy and availability are checked again when you submit.</p>
           {error && (
             <p className="error" role="alert">
               {error}
             </p>
           )}
-          <div className="browse-filter-actions">
+          <div className="browse-filter-actions reservation-review-actions">
             <button
               className="text-button"
               type="button"
@@ -534,9 +578,10 @@ export default function ReservationRequest({
           )}
           {preview && (
             <form className="form" noValidate onSubmit={review}>
-              <h3 ref={draftHeading} tabIndex={-1}>
+              <h3 ref={draftHeading} tabIndex={-1} className="reservation-step-heading">
                 Reservation details
               </h3>
+              <p className="muted reservation-step">Step 1 of 2: Request</p>
               <p className="muted">Borrowing as {borrower.name} · Times are in KST.</p>
               <div className="reservation-period">
                 <div>

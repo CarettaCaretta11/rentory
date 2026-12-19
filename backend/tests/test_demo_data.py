@@ -6,9 +6,12 @@ from datetime import datetime
 import pytest
 from sqlalchemy import func, select
 
-from app import demo_data, seed
+from app import demo_data, demo_photos, seed
 from app.auth.models import User
-from app.catalog.models import ItemType, ItemTypeTag, LendingTarget
+from app.catalog import photo_service
+from app.catalog.models import ItemType, ItemTypePhoto, ItemTypeTag, LendingTarget
+from app.core import storage
+from app.core.config import settings
 from app.core.time import KST, UTC
 from app.loans import router as loans_router
 from app.loans import service as loans_service
@@ -140,3 +143,70 @@ def test_the_real_flows_continue_from_the_demo_data(client, db, seeded):
         json={"asset_ids": [out[0]["asset_id"]], "returned_by_id": alice.id},
     )
     assert res.status_code == 200, res.text
+
+
+def test_demo_photo_seed_restores_existing_refs(db, seeded, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "storage_root", tmp_path / "media")
+    demo_photos.seed(db)
+    rows = db.scalars(select(ItemTypePhoto).order_by(ItemTypePhoto.id)).all()
+    original = [(p.id, p.file_ref, p.is_representative) for p in rows]
+    assert len(original) == 7
+    assert sum(cover for _, _, cover in original) == 5
+    tent = db.scalar(select(ItemType).where(ItemType.name == "Camping tent"))
+    tent_photos = photo_service.list_photos(db, tent.provider_id, tent.id)
+    assert [(p.sort_order, p.is_representative) for p in tent_photos] == [
+        (0, False),
+        (1, True),
+    ]
+    speaker = db.scalar(select(ItemType).where(ItemType.name == "Bluetooth speaker"))
+    speaker_photos = photo_service.list_photos(db, speaker.provider_id, speaker.id)
+    assert [(p.sort_order, p.is_representative) for p in speaker_photos] == [
+        (0, False),
+        (1, True),
+    ]
+    empty_items = db.scalars(
+        select(ItemType).where(ItemType.name.in_(("Folding table", "Team bibs (set of 10)")))
+    ).all()
+    assert len(empty_items) == 2
+    assert all(not photo_service.list_photos(db, item.provider_id, item.id) for item in empty_items)
+    for _, ref, _ in original:
+        with storage.open(ref) as photo:
+            assert photo.media_type in {"image/jpeg", "image/png", "image/webp"}
+        storage.delete(ref)
+    assert not list(settings.storage_root.iterdir())
+
+    demo_photos.seed(db)
+    demo_photos.seed(db)
+    assert [
+        (p.id, p.file_ref, p.is_representative)
+        for p in db.scalars(select(ItemTypePhoto).order_by(ItemTypePhoto.id))
+    ] == original
+    assert {p.name for p in settings.storage_root.iterdir()} == {ref for _, ref, _ in original}
+
+
+def test_demo_photo_seed_preserves_staff_covers(db, seeded, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "storage_root", tmp_path / "media")
+    chair = db.scalar(select(ItemType).where(ItemType.name == "Folding chair"))
+    with (demo_photos.ASSETS / "folding-chair.jpg").open("rb") as source:
+        staff_chair = photo_service.upload_photo(db, chair.provider_id, chair.id, source)
+    demo_photos.seed(db)
+
+    badminton = db.scalar(select(ItemType).where(ItemType.name == "Badminton set"))
+    bundled = photo_service.list_photos(db, badminton.provider_id, badminton.id)[0]
+    with (demo_photos.ASSETS / "badminton-set.jpg").open("rb") as source:
+        staff_badminton = photo_service.upload_photo(
+            db, badminton.provider_id, badminton.id, source
+        )
+    photo_service.select_representative(db, badminton.provider_id, badminton.id, staff_badminton.id)
+    storage.delete(bundled.file_ref)
+
+    demo_photos.seed(db)
+    chair_photos = photo_service.list_photos(db, chair.provider_id, chair.id)
+    badminton_photos = photo_service.list_photos(db, badminton.provider_id, badminton.id)
+    assert [p.id for p in chair_photos if p.is_representative] == [staff_chair.id]
+    assert len(chair_photos) == 1
+    assert [p.id for p in badminton_photos if p.is_representative] == [staff_badminton.id]
+    assert len(badminton_photos) == 2
+    for photo in [staff_chair, staff_badminton, bundled]:
+        with storage.open(photo.file_ref) as stored:
+            assert stored.size > 0

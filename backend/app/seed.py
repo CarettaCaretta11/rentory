@@ -12,7 +12,7 @@ import os
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import demo_data
+from app import demo_data, demo_photos
 from app.auth.models import User
 from app.auth.service import hash_password
 from app.catalog.models import Asset, Category, ItemType, LendingTarget
@@ -170,13 +170,12 @@ def main() -> None:
         print(seed_counter(db))
         db.flush()
 
-        # More roles, a second provider and club, and reservations in every stage (client
-        # feedback, 6 Dec). Both are idempotent; see app/demo_data.py.
-        # They must never stop the app from starting (Render runs this on every start), so a
-        # failure only skips them.
+        # Demo extras, reservations and photos can run again on each Render startup.
+        # A failure skips only that part so the app can still start.
         for label, part in (
             ("Demo extras", demo_data.seed_extras),
             ("Demo reservations", demo_data.seed_scenarios),
+            ("Demo photos", demo_photos.seed),
         ):
             try:
                 with db.begin_nested():

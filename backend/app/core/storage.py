@@ -161,7 +161,8 @@ def _validate(path: Path) -> str:
     return _FORMATS[expected]
 
 
-def save_upload(file: BinaryIO | UploadFile) -> FileRef:
+def save_upload(file: BinaryIO | UploadFile, *, ref: FileRef | None = None) -> FileRef:
+    """Validate and publish an image. An explicit reference must be unused and match its format."""
     source = file.file if isinstance(file, UploadFile) else file
     root = settings.storage_root
     root.mkdir(parents=True, exist_ok=True)
@@ -180,20 +181,23 @@ def save_upload(file: BinaryIO | UploadFile) -> FileRef:
             extension = _validate(path)
             # A hard link publishes atomically without replacing a destination.
             # The temporary name and final name are on the same filesystem.
+            if ref is not None and _resolve(ref)[1] != extension:
+                raise ValueError("Stored-file reference does not match the image format.")
             while True:
-                ref = f"{uuid4().hex}.{extension}"
-                target = root / ref
+                target_ref = ref or f"{uuid4().hex}.{extension}"
+                target = root / target_ref
                 try:
                     os.link(path, target)
                     break
                 except FileExistsError:
-                    continue
+                    if ref is not None:
+                        raise
             try:
                 path.unlink()
             except OSError:
                 target.unlink()
                 raise
-            return ref
+            return target_ref
         finally:
             temp.close()
             path.unlink(missing_ok=True)
